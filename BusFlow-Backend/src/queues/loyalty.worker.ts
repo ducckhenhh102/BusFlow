@@ -34,13 +34,16 @@ export class LoyaltyWorker implements OnModuleInit {
       if (!ch) return;
       await ch.assertExchange('busflow.dlx', 'topic', { durable: true });
       await ch.assertExchange('busflow.events', 'topic', { durable: true });
-      await ch.assertQueue('q.loyalty', {
-        durable: true,
+      const prefix = process.env.RABBITMQ_QUEUE_PREFIX || '';
+      const queueName = `${prefix}q.loyalty`;
+      await ch.assertQueue(queueName, {
+        durable: !prefix,
+        autoDelete: Boolean(prefix),
         arguments: { 'x-dead-letter-exchange': 'busflow.dlx' },
       });
-      await ch.bindQueue('q.loyalty', 'busflow.events', 'booking.confirmed');
-      await ch.bindQueue('q.loyalty', 'busflow.events', 'ticket.cancelled');
-      await ch.consume('q.loyalty', async (msg) => {
+      await ch.bindQueue(queueName, 'busflow.events', 'booking.confirmed');
+      await ch.bindQueue(queueName, 'busflow.events', 'ticket.cancelled');
+      await ch.consume(queueName, async (msg) => {
         if (!msg) return;
         try {
           const routingKey = msg.fields.routingKey;

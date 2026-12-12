@@ -8,24 +8,34 @@ import {
   ChucVu,
   HangBangLai,
   LoaiChinhSach,
+  LoaiHoanTien,
   LoaiXe,
   NhiemVuChuyen,
   Prisma,
   TrangThaiBaoTri,
+  TrangThaiChiTietDatVe,
   TrangThaiChuyenXe,
+  TrangThaiDatVe,
+  TrangThaiHoanTien,
   TrangThaiKhaiThac,
   TrangThaiNhanSu,
+  TrangThaiThanhToan,
+  TrangThaiVeXe,
   TrangThaiXe,
 } from '@prisma/client';
+import { randomUUID } from 'crypto';
 import { PrismaService } from '../../config/db';
+import { RabbitMqService } from '../../config/rabbitmq';
 import { getVietnamDateString, normalizeVietnamDateTime, parseDateOnlyUtc } from '../../lib/datetime';
 import { AuditService } from '../rbac/audit.service';
 import { RoutesService } from '../routes/routes.service';
 import {
   AssignCrewDto,
+  CancelTripDto,
   CreateRecurringScheduleDto,
   CreateScheduleDto,
   SwapVehicleDto,
+  UpdateDisruptionDto,
   UpdateScheduleStatusDto,
 } from './schedules.dto';
 
@@ -44,6 +54,7 @@ export class SchedulesService {
     private readonly prisma: PrismaService,
     private readonly routesService: RoutesService,
     private readonly audit: AuditService,
+    private readonly rabbitMq: RabbitMqService,
   ) {}
 
   private isLicenseValidForVehicle(hang: HangBangLai | null, loaiXe: LoaiXe): boolean {
@@ -561,5 +572,149 @@ export class SchedulesService {
         };
       })
       .filter((x) => x.occupancyPercent >= threshold);
+  }
+
+  async updateScheduleDisruption(maChuyen: string, dto: UpdateDisruptionDto, actorId: string) {
+    const trip = await this.prisma.chuyenXe.findUnique({
+      where: { maChuyen },
+      include: {
+        datVes: {
+          where: { trangThai: { in: [TrangThaiDatVe.DA_THANH_TOAN, TrangThaiDatVe.CHO_THANH_TOAN] } },
+          include: { khachHang: true },
+        },
+      },
+    });
+    if (!trip) throw new NotFoundException('Không tìm thấy chuyến xe');
+
+    const updateData: Prisma.ChuyenXeUpdateInput = {};
+    if (dto.congDon !== undefined) updateData.congDon = dto.congDon;
+    if (dto.gioKhoiHanh !== undefined) {
+      const nextDep = normalizeVietnamDateTime(dto.gioKhoiHanh);
+      const durationMs = trip.gioDenDuKien.getTime() - trip.gioKhoiHanh.getTime();
+      updateData.gioKhoiHanh = nextDep;
+      updateData.gioDenDuKien = new Date(nextDep.getTime() + Math.max(0, durationMs));
+    }
+
+    const updated = await this.prisma.chuyenXe.update({
+      where: { maChuyen },
+      data: updateData,
+    });
+
+    await this.audit.record({
+      maNguoiDung: actorId,
+      hanhDong: 'SCHEDULE_DISRUPTION',
+      doiTuong: 'ChuyenXe',
+      maDoiTuong: maChuyen,
+      duLieuCu: { gioKhoiHanh: trip.gioKhoiHanh, congDon: trip.congDon },
+      duLieuMoi: { gioKhoiHanh: updated.gioKhoiHanh, congDon: updated.congDon, lyDo: dto.lyDo },
+    });
+
+    const batchId = randomUUID().slice(0, 8);
+    for (const dv of trip.datVes) {
+      await this.rabbitMq
+        .publish('trip.schedule_changed', {
+          eventId: `${maChuyen}:${dv.maDatVe}:${batchId}`,
+          maChuyen,
+          maDatVe: dv.maDatVe,
+          maNguoiDung: dv.khachHang.maNguoiDung,
+          lienHe: dv.khachHang.soDienThoai,
+          tieuDe: 'Thông báo điều chỉnh lịch chạy BusFlow',
+          noiDung: `Chuyến xe đã điều chỉnh (${dto.lyDo}). Cổng đón: ${updated.congDon ?? 'Đang cập nhật'}.`,
+        })
+        .catch(() => undefined);
+    }
+
+    return { chuyen: updated, notifiedBookings: trip.datVes.length };
+  }
+
+  async cancelTrip(maChuyen: string, dto: CancelTripDto, actorId: string) {
+    const trip = await this.prisma.chuyenXe.findUnique({
+      where: { maChuyen },
+      include: {
+        datVes: {
+          where: { trangThai: { in: [TrangThaiDatVe.DA_THANH_TOAN, TrangThaiDatVe.CHO_THANH_TOAN] } },
+          include: {
+            khachHang: true,
+            thanhToans: {
+              where: { trangThai: TrangThaiThanhToan.THANH_CONG },
+              orderBy: { thoiGianThanhToan: 'desc' },
+            },
+          },
+        },
+      },
+    });
+    if (!trip) throw new NotFoundException('Không tìm thấy chuyến xe');
+    if (trip.trangThai === TrangThaiChuyenXe.HOAN_THANH || trip.trangThai === TrangThaiChuyenXe.DA_HUY) {
+      throw new ConflictException('Chuyến xe đã hoàn thành hoặc đã hủy');
+    }
+
+    const refundsCreated = await this.prisma.$transaction(async (tx) => {
+      await tx.chuyenXe.update({
+        where: { maChuyen },
+        data: { trangThai: TrangThaiChuyenXe.DA_HUY },
+      });
+
+      const bookingIds = trip.datVes.map((d) => d.maDatVe);
+      if (bookingIds.length > 0) {
+        await tx.datVe.updateMany({
+          where: { maDatVe: { in: bookingIds } },
+          data: { trangThai: TrangThaiDatVe.DA_HUY },
+        });
+        await tx.chiTietDatVe.updateMany({
+          where: { maDatVe: { in: bookingIds } },
+          data: { trangThai: TrangThaiChiTietDatVe.DA_HUY },
+        });
+        await tx.veXe.updateMany({
+          where: { chiTiet: { maDatVe: { in: bookingIds } } },
+          data: { trangThai: TrangThaiVeXe.DA_HUY },
+        });
+      }
+
+      const refunds = [];
+      for (const dv of trip.datVes) {
+        const paid = dv.thanhToans[0];
+        if (dv.trangThai === TrangThaiDatVe.DA_THANH_TOAN && paid && Number(dv.tongTien) > 0) {
+          const ht = await tx.hoanTien.create({
+            data: {
+              maDatVe: dv.maDatVe,
+              maThanhToan: paid.maThanhToan,
+              loaiHoan: LoaiHoanTien.HUY_CHUYEN_NHA_XE,
+              soTien: dv.tongTien,
+              trangThai: TrangThaiHoanTien.CHO_HOAN,
+            },
+          });
+          refunds.push(ht);
+        }
+      }
+
+      await tx.nhatKyKiemToan.create({
+        data: {
+          maNguoiDung: actorId,
+          hanhDong: 'CANCEL_TRIP_BULK_REFUND',
+          doiTuong: 'ChuyenXe',
+          maDoiTuong: maChuyen,
+          duLieuMoi: { lyDo: dto.lyDo, refundCount: refunds.length },
+        },
+      });
+
+      return refunds;
+    });
+
+    const batchId = randomUUID().slice(0, 8);
+    for (const dv of trip.datVes) {
+      await this.rabbitMq
+        .publish('trip.schedule_changed', {
+          eventId: `cancel:${maChuyen}:${dv.maDatVe}:${batchId}`,
+          maChuyen,
+          maDatVe: dv.maDatVe,
+          maNguoiDung: dv.khachHang.maNguoiDung,
+          lienHe: dv.khachHang.soDienThoai,
+          tieuDe: 'Thông báo hủy chuyến & hoàn tiền 100%',
+          noiDung: `Chuyến xe đã bị hủy do: ${dto.lyDo}. Nhà xe sẽ hoàn lại 100% giá vé cho quý khách.`,
+        })
+        .catch(() => undefined);
+    }
+
+    return { maChuyen, trangThai: TrangThaiChuyenXe.DA_HUY, refundsCreated: refundsCreated.length };
   }
 }

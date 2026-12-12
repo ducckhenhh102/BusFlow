@@ -14,6 +14,26 @@ export interface BookingConfirmedEvent {
   tongTien?: number;
 }
 
+export interface TripScheduleChangedEvent {
+  eventId: string;
+  maChuyen: string;
+  maDatVe?: string;
+  maNguoiDung?: string | null;
+  lienHe?: string;
+  tieuDe: string;
+  noiDung: string;
+}
+
+export interface RefundUpdatedEvent {
+  eventId: string;
+  maHoanTien: string;
+  maDatVe: string;
+  maNguoiDung?: string | null;
+  lienHe?: string;
+  soTien: number;
+  trangThai: string;
+}
+
 @Injectable()
 export class NotificationsWorker implements OnModuleInit {
   private readonly logger = new Logger(NotificationsWorker.name);
@@ -29,16 +49,28 @@ export class NotificationsWorker implements OnModuleInit {
       if (!ch) return;
       await ch.assertExchange('busflow.dlx', 'topic', { durable: true });
       await ch.assertExchange('busflow.events', 'topic', { durable: true });
-      await ch.assertQueue('q.notifications', {
-        durable: true,
+      const prefix = process.env.RABBITMQ_QUEUE_PREFIX || '';
+      const queueName = `${prefix}q.notifications`;
+      await ch.assertQueue(queueName, {
+        durable: !prefix,
+        autoDelete: Boolean(prefix),
         arguments: { 'x-dead-letter-exchange': 'busflow.dlx' },
       });
-      await ch.bindQueue('q.notifications', 'busflow.events', 'booking.confirmed');
-      await ch.consume('q.notifications', async (msg) => {
+      await ch.bindQueue(queueName, 'busflow.events', 'booking.confirmed');
+      await ch.bindQueue(queueName, 'busflow.events', 'trip.schedule_changed');
+      await ch.bindQueue(queueName, 'busflow.events', 'refund.updated');
+      await ch.consume(queueName, async (msg) => {
         if (!msg) return;
         try {
-          const payload = JSON.parse(msg.content.toString()) as BookingConfirmedEvent;
-          await this.handleBookingConfirmed(payload);
+          const routingKey = msg.fields.routingKey;
+          const payload = JSON.parse(msg.content.toString());
+          if (routingKey === 'trip.schedule_changed') {
+            await this.handleScheduleChanged(payload as TripScheduleChangedEvent);
+          } else if (routingKey === 'refund.updated') {
+            await this.handleRefundUpdated(payload as RefundUpdatedEvent);
+          } else {
+            await this.handleBookingConfirmed(payload as BookingConfirmedEvent);
+          }
           ch.ack(msg);
         } catch (err) {
           this.logger.warn(`Failed processing notification event: ${(err as Error).message}`);
@@ -57,17 +89,68 @@ export class NotificationsWorker implements OnModuleInit {
         data: {
           maNguoiDung: evt.maNguoiDung ?? null,
           nguoiNhanLienHe: evt.lienHe ?? null,
+          maChuyen: evt.maChuyen ?? null,
           maDatVe: evt.maDatVe,
           kenh: KenhThongBao.EMAIL,
           tieuDe: 'Xác nhận đặt vé BusFlow',
           noiDung: `Đơn đặt vé ${evt.maDatVe} đã được xác nhận thành công.`,
           trangThai: TrangThaiThongBao.DA_GUI,
+          thoiGianGui: new Date(),
           maSuKien,
         },
       });
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-        return; // Idempotent duplicate event
+        return;
+      }
+      throw err;
+    }
+  }
+
+  async handleScheduleChanged(evt: TripScheduleChangedEvent) {
+    const maSuKien = `disruption:${evt.eventId}`;
+    try {
+      await this.prisma.thongBao.create({
+        data: {
+          maNguoiDung: evt.maNguoiDung ?? null,
+          nguoiNhanLienHe: evt.lienHe ?? null,
+          maChuyen: evt.maChuyen,
+          maDatVe: evt.maDatVe ?? null,
+          kenh: KenhThongBao.SMS,
+          tieuDe: evt.tieuDe,
+          noiDung: evt.noiDung,
+          trangThai: TrangThaiThongBao.DA_GUI,
+          thoiGianGui: new Date(),
+          maSuKien,
+        },
+      });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        return;
+      }
+      throw err;
+    }
+  }
+
+  async handleRefundUpdated(evt: RefundUpdatedEvent) {
+    const maSuKien = `refund:${evt.eventId}`;
+    try {
+      await this.prisma.thongBao.create({
+        data: {
+          maNguoiDung: evt.maNguoiDung ?? null,
+          nguoiNhanLienHe: evt.lienHe ?? null,
+          maDatVe: evt.maDatVe,
+          kenh: KenhThongBao.EMAIL,
+          tieuDe: 'Cập nhật trạng thái hoàn tiền BusFlow',
+          noiDung: `Yêu cầu hoàn tiền ${evt.soTien.toLocaleString('vi-VN')} đ hiện có trạng thái: ${evt.trangThai}.`,
+          trangThai: TrangThaiThongBao.DA_GUI,
+          thoiGianGui: new Date(),
+          maSuKien,
+        },
+      });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        return;
       }
       throw err;
     }

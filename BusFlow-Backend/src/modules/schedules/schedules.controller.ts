@@ -6,9 +6,11 @@ import { RolesGuard } from '../../middleware/roles.guard';
 import { JwtPayload } from '../rbac/perms';
 import {
   AssignCrewDto,
+  CancelTripDto,
   CreateRecurringScheduleDto,
   CreateScheduleDto,
   SwapVehicleDto,
+  UpdateDisruptionDto,
   UpdateScheduleStatusDto,
 } from './schedules.dto';
 import { SchedulesService } from './schedules.service';
@@ -59,5 +61,18 @@ export class SchedulesController {
   @Post(':id/swap-vehicle')
   swapVehicle(@Param('id') id: string, @Body() dto: SwapVehicleDto, @CurrentUser() user: JwtPayload) {
     return this.schedules.swapVehicle(id, dto, user.sub);
+  }
+
+  @Positions(ChucVu.DIEU_HANH)
+  @Patch(':id/disruption')
+  updateDisruption(@Param('id') id: string, @Body() dto: UpdateDisruptionDto, @CurrentUser() user: JwtPayload) {
+    return this.schedules.updateScheduleDisruption(id, dto, user.sub);
+  }
+
+  @Positions(ChucVu.DIEU_HANH)
+  @HttpCode(200)
+  @Post(':id/cancel')
+  cancelTrip(@Param('id') id: string, @Body() dto: CancelTripDto, @CurrentUser() user: JwtPayload) {
+    return this.schedules.cancelTrip(id, dto, user.sub);
   }
 }
