@@ -229,4 +229,177 @@ describe('QA-014 Crew Assignment Optimistic Concurrency Control', () => {
     const afterAuditCount = await prisma.nhatKyKiemToan.count({ where: { maDoiTuong: tripId, hanhDong: 'ASSIGN_CREW' } });
     expect(afterAuditCount).toBe(beforeAuditCount);
   });
+
+  it('QA-014B Test 1 & 5 & 6: versioned explicit role change succeeds; legacy stale role overwrite & mixed conflict return 409 without partial write', async () => {
+    const tripId = await createTrip(44, bus29Id);
+    // Initial: A=TAI_XE_CHINH, C=TAI_XE_PHU (v0 -> v1)
+    await request(app.getHttpServer())
+      .post(`/api/v1/schedules/${tripId}/assignments`)
+      .set('Authorization', `Bearer ${dieuHanhToken}`)
+      .send({
+        expectedVersion: 0,
+        assignments: [
+          { maNhanVien: driverA, nhiemVu: 'TAI_XE_CHINH' },
+          { maNhanVien: driverC, nhiemVu: 'TAI_XE_PHU' },
+        ],
+      })
+      .expect(201);
+
+    // Test 6: Versioned explicit role swap: A=TAI_XE_PHU, C=TAI_XE_CHINH (v1 -> v2)
+    await request(app.getHttpServer())
+      .post(`/api/v1/schedules/${tripId}/assignments`)
+      .set('Authorization', `Bearer ${dieuHanhToken}`)
+      .send({
+        expectedVersion: 1,
+        assignments: [
+          { maNhanVien: driverA, nhiemVu: 'TAI_XE_PHU' },
+          { maNhanVien: driverC, nhiemVu: 'TAI_XE_CHINH' },
+        ],
+      })
+      .expect(201);
+
+    const beforeAuditCount = await prisma.nhatKyKiemToan.count({ where: { maDoiTuong: tripId, hanhDong: 'ASSIGN_CREW' } });
+
+    // Test 1 & 5: Legacy stale request (no expectedVersion) with old roles for A, C + new valid member B -> 409, no partial write
+    const legacyRes = await request(app.getHttpServer())
+      .post(`/api/v1/schedules/${tripId}/assignments`)
+      .set('Authorization', `Bearer ${dieuHanhToken}`)
+      .send({
+        assignments: [
+          { maNhanVien: driverA, nhiemVu: 'TAI_XE_CHINH' },
+          { maNhanVien: driverC, nhiemVu: 'TAI_XE_PHU' },
+          { maNhanVien: assistantB, nhiemVu: 'PHU_XE' },
+        ],
+      })
+      .expect(409);
+    expect(legacyRes.body.code).toBe('CREW_VERSION_CONFLICT');
+
+    const saved = await prisma.phanCongChuyenXe.findMany({ where: { maChuyen: tripId } });
+    expect(saved.find((x) => x.maNhanVien === driverA)?.nhiemVu).toBe('TAI_XE_PHU');
+    expect(saved.find((x) => x.maNhanVien === driverC)?.nhiemVu).toBe('TAI_XE_CHINH');
+    expect(saved.find((x) => x.maNhanVien === assistantB)).toBeUndefined();
+
+    const trip = await prisma.chuyenXe.findUniqueOrThrow({ where: { maChuyen: tripId } });
+    expect(trip.crewVersion).toBe(2);
+    const afterAuditCount = await prisma.nhatKyKiemToan.count({ where: { maDoiTuong: tripId, hanhDong: 'ASSIGN_CREW' } });
+    expect(afterAuditCount).toBe(beforeAuditCount);
+  });
+
+  it('QA-014B Test 2, 3, 4: legacy safe append, legacy partial append, and legacy duplicate member (400)', async () => {
+    const tripId = await createTrip(45, bus29Id);
+    // Initial: A (v0 -> v1)
+    await request(app.getHttpServer())
+      .post(`/api/v1/schedules/${tripId}/assignments`)
+      .set('Authorization', `Bearer ${dieuHanhToken}`)
+      .send({ expectedVersion: 0, assignments: [{ maNhanVien: driverA, nhiemVu: 'TAI_XE_CHINH' }] })
+      .expect(201);
+
+    // Test 2: Legacy safe append A + B
+    await request(app.getHttpServer())
+      .post(`/api/v1/schedules/${tripId}/assignments`)
+      .set('Authorization', `Bearer ${dieuHanhToken}`)
+      .send({
+        assignments: [
+          { maNhanVien: driverA, nhiemVu: 'TAI_XE_CHINH' },
+          { maNhanVien: assistantB, nhiemVu: 'PHU_XE' },
+        ],
+      })
+      .expect(201);
+
+    // Test 3: Legacy partial append [C] -> preserves A + B, adds C
+    await request(app.getHttpServer())
+      .post(`/api/v1/schedules/${tripId}/assignments`)
+      .set('Authorization', `Bearer ${dieuHanhToken}`)
+      .send({
+        assignments: [{ maNhanVien: driverC, nhiemVu: 'TAI_XE_PHU' }],
+      })
+      .expect(201);
+
+    const saved = await prisma.phanCongChuyenXe.findMany({ where: { maChuyen: tripId } });
+    expect(saved.map((x) => x.maNhanVien).sort()).toEqual([driverA, assistantB, driverC].sort());
+
+    // Test 4: Legacy duplicate member -> 400 DUPLICATE_CREW_MEMBER
+    const dupRes = await request(app.getHttpServer())
+      .post(`/api/v1/schedules/${tripId}/assignments`)
+      .set('Authorization', `Bearer ${dieuHanhToken}`)
+      .send({
+        assignments: [
+          { maNhanVien: driverA, nhiemVu: 'TAI_XE_CHINH' },
+          { maNhanVien: driverA, nhiemVu: 'TAI_XE_PHU' },
+        ],
+      })
+      .expect(400);
+    expect(dupRes.body.code).toBe('DUPLICATE_CREW_MEMBER');
+  });
+
+  it('QA-014B Test 11: concurrent legacy stale update and versioned role swap never overwrite newer duties', async () => {
+    const tripId = await createTrip(46, bus29Id);
+    await request(app.getHttpServer())
+      .post(`/api/v1/schedules/${tripId}/assignments`)
+      .set('Authorization', `Bearer ${dieuHanhToken}`)
+      .send({
+        expectedVersion: 0,
+        assignments: [
+          { maNhanVien: driverA, nhiemVu: 'TAI_XE_CHINH' },
+          { maNhanVien: driverC, nhiemVu: 'TAI_XE_PHU' },
+        ],
+      })
+      .expect(201);
+
+    const versionedSwap = request(app.getHttpServer())
+      .post(`/api/v1/schedules/${tripId}/assignments`)
+      .set('Authorization', `Bearer ${dieuHanhToken}`)
+      .send({
+        expectedVersion: 1,
+        assignments: [
+          { maNhanVien: driverA, nhiemVu: 'TAI_XE_PHU' },
+          { maNhanVien: driverC, nhiemVu: 'TAI_XE_CHINH' },
+        ],
+      });
+
+    const legacyStale = request(app.getHttpServer())
+      .post(`/api/v1/schedules/${tripId}/assignments`)
+      .set('Authorization', `Bearer ${dieuHanhToken}`)
+      .send({
+        assignments: [
+          { maNhanVien: driverA, nhiemVu: 'TAI_XE_CHINH' },
+          { maNhanVien: driverC, nhiemVu: 'TAI_XE_PHU' },
+          { maNhanVien: assistantB, nhiemVu: 'PHU_XE' },
+        ],
+      });
+
+    const [swapRes, legacyRes] = await Promise.all([versionedSwap, legacyStale]);
+    // Regardless of commit order:
+    // - If versionedSwap committed first (201), legacyStale MUST fail with 409 and newer duties (A=TAI_XE_PHU, C=TAI_XE_CHINH) remain intact.
+    // - If legacyStale committed first (201, bumping version to 2), versionedSwap MUST fail with 409 (stale expectedVersion=1).
+    expect([swapRes.status, legacyRes.status].sort()).toEqual([201, 409]);
+
+    const saved = await prisma.phanCongChuyenXe.findMany({ where: { maChuyen: tripId } });
+    if (swapRes.status === 201) {
+      expect(saved.find((x) => x.maNhanVien === driverA)?.nhiemVu).toBe('TAI_XE_PHU');
+      expect(saved.find((x) => x.maNhanVien === driverC)?.nhiemVu).toBe('TAI_XE_CHINH');
+      expect(saved.find((x) => x.maNhanVien === assistantB)).toBeUndefined();
+    } else {
+      expect(saved.find((x) => x.maNhanVien === assistantB)?.nhiemVu).toBe('PHU_XE');
+    }
+  });
+
+  it('QA-014B Test 12: rejects invalid expectedVersion values (null, -1, 1.5, string, int32 overflow) with 400 and never falls back to legacy', async () => {
+    const tripId = await createTrip(47, bus29Id);
+    const invalidVersions: unknown[] = [null, -1, 1.5, 'abc', 2147483648];
+    for (const badVersion of invalidVersions) {
+      await request(app.getHttpServer())
+        .post(`/api/v1/schedules/${tripId}/assignments`)
+        .set('Authorization', `Bearer ${dieuHanhToken}`)
+        .send({
+          expectedVersion: badVersion,
+          assignments: [{ maNhanVien: driverA, nhiemVu: 'TAI_XE_CHINH' }],
+        })
+        .expect(400);
+    }
+    const saved = await prisma.phanCongChuyenXe.findMany({ where: { maChuyen: tripId } });
+    expect(saved).toHaveLength(0);
+    const trip = await prisma.chuyenXe.findUniqueOrThrow({ where: { maChuyen: tripId } });
+    expect(trip.crewVersion).toBe(0);
+  });
 });

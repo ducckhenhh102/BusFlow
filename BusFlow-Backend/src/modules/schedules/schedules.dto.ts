@@ -13,6 +13,7 @@ import {
   Max,
   Min,
   MinLength,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { NhiemVuChuyen, TrangThaiChuyenXe } from '@prisma/client';
@@ -87,9 +88,10 @@ export class AssignmentItemDto {
 }
 
 export class AssignCrewDto {
-  @IsOptional()
+  @ValidateIf((o) => o.expectedVersion !== undefined)
   @IsInt()
   @Min(0)
+  @Max(2147483647)
   expectedVersion?: number;
 
   @IsArray()

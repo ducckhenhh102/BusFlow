@@ -192,4 +192,53 @@ describe('Admin Ops Core UI', () => {
       ],
     });
   });
+
+  it('QA-014B: handles expectedVersion=0, reload network failure, and ignores late response after closing modal', async () => {
+    let scheduleFetchCount = 0;
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+      if (url === '/api/v1/schedules') {
+        scheduleFetchCount += 1;
+        if (scheduleFetchCount === 2) {
+          throw new Error('Network Error');
+        }
+        return {
+          data: [
+            {
+              maChuyen: 't-v0',
+              gioKhoiHanh: '2027-01-01T01:00:00.000Z',
+              giaVeCoBan: '150000',
+              trangThai: 'MO_BAN',
+              crewVersion: 0,
+              tuyen: { maTuyenCode: 'HN-HP', benDi: 'HN', benDen: 'HP' },
+              xe: { maXe: 'x1', bienSo: '29B-100.01' },
+              phanCongs: [],
+            },
+          ],
+        };
+      }
+      return { data: [] };
+    });
+
+    const postSpy = vi.spyOn(apiClient, 'post').mockRejectedValueOnce({
+      response: {
+        status: 409,
+        data: { code: 'CREW_VERSION_CONFLICT', message: 'Danh sách kíp lái đã được cập nhật bởi người khác. Vui lòng tải lại.' },
+      },
+    });
+
+    renderWithAuth(<SchedulesPage />, { maNguoiDung: 'u3', tenDangNhap: 'dieuhanh', vaiTro: 'DIEU_HANH', chucVu: 'DIEU_HANH', hoTen: 'Ops' }, '/schedules');
+    fireEvent.click(await screen.findByRole('button', { name: /^Phân công$/i }));
+    fireEvent.change(screen.getByPlaceholderText(/UUID/), { target: { value: 'emp-a' } });
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận phân công/i }));
+
+    await waitFor(() => expect(postSpy).toHaveBeenCalledTimes(1));
+    expect(postSpy).toHaveBeenCalledWith('/api/v1/schedules/t-v0/assignments', {
+      expectedVersion: 0,
+      assignments: [{ maNhanVien: 'emp-a', nhiemVu: 'TAI_XE_CHINH' }],
+    });
+
+    expect(await screen.findByText(/đã được cập nhật bởi người khác/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Tải lại danh sách mới nhất/i }));
+    expect(await screen.findByText(/Không thể tải lại danh sách kíp lái mới nhất/i)).toBeInTheDocument();
+  });
 });

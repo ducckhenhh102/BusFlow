@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   apiClient,
@@ -38,6 +38,8 @@ export default function SchedulesPage() {
   const [errorMsg, setErrorMsg] = useState('');
   const [crewError, setCrewError] = useState('');
   const [hasVersionConflict, setHasVersionConflict] = useState(false);
+  const [isReloadingCrew, setIsReloadingCrew] = useState(false);
+  const crewModalSessionRef = useRef(0);
   const [openCreate, setOpenCreate] = useState(false);
   const [swapTripId, setSwapTripId] = useState<string | null>(null);
   const [crewTripId, setCrewTripId] = useState<string | null>(null);
@@ -87,23 +89,31 @@ export default function SchedulesPage() {
   });
 
   const crewMutation = useMutation({
-    mutationFn: async (assignments: { maNhanVien: string; nhiemVu: string }[]) => {
+    mutationFn: async (vars: {
+      tripId: string;
+      expectedVersion?: number;
+      assignments: { maNhanVien: string; nhiemVu: string }[];
+      sessionId: number;
+    }) => {
       const payload =
-        modalCrewVersion !== undefined
-          ? { expectedVersion: modalCrewVersion, assignments }
-          : { assignments };
-      return apiClient.post(`/api/v1/schedules/${crewTripId}/assignments`, payload);
+        vars.expectedVersion !== undefined
+          ? { expectedVersion: vars.expectedVersion, assignments: vars.assignments }
+          : { assignments: vars.assignments };
+      return apiClient.post(`/api/v1/schedules/${vars.tripId}/assignments`, payload);
     },
-    onSuccess: () => {
+    onSuccess: (_data, vars) => {
+      qc.invalidateQueries({ queryKey: ['schedules'] });
+      if (crewModalSessionRef.current !== vars.sessionId) return;
       setErrorMsg('');
       setCrewError('');
       setHasVersionConflict(false);
-      qc.invalidateQueries({ queryKey: ['schedules'] });
       setCrewTripId(null);
       setModalCrewVersion(undefined);
+      setCrewDraft([]);
       setCrewForm({ maNhanVien: '', nhiemVu: 'TAI_XE_CHINH' });
     },
-    onError: (err: any) => {
+    onError: (err: any, vars) => {
+      if (crewModalSessionRef.current !== vars.sessionId) return;
       const data = err?.response?.data;
       if (err?.response?.status === 409 && data?.code === 'CREW_VERSION_CONFLICT') {
         setHasVersionConflict(true);
@@ -125,24 +135,52 @@ export default function SchedulesPage() {
     );
   };
 
-  const openCrewModal = (trip: ScheduleRow) => {
+  const closeCrewModal = () => {
+    crewModalSessionRef.current += 1;
+    setCrewTripId(null);
+    setModalCrewVersion(undefined);
+    setCrewDraft([]);
     setCrewError('');
     setHasVersionConflict(false);
+    setIsReloadingCrew(false);
+    setCrewForm({ maNhanVien: '', nhiemVu: 'TAI_XE_CHINH' });
+  };
+
+  const openCrewModal = (trip: ScheduleRow) => {
+    crewModalSessionRef.current += 1;
+    setCrewError('');
+    setHasVersionConflict(false);
+    setIsReloadingCrew(false);
     setCrewTripId(trip.maChuyen);
     applyTripSnapshotToModal(trip);
     setCrewForm({ maNhanVien: '', nhiemVu: 'TAI_XE_CHINH' });
   };
 
   const reloadLatestCrew = async () => {
-    if (!crewTripId) return;
-    const res = await apiClient.get('/api/v1/schedules');
-    const latestTrips: ScheduleRow[] = res.data ?? [];
-    qc.setQueryData(['schedules'], latestTrips);
-    const updated = latestTrips.find((t) => t.maChuyen === crewTripId);
-    if (updated) {
-      applyTripSnapshotToModal(updated);
-      setCrewError('');
-      setHasVersionConflict(false);
+    if (!crewTripId || isReloadingCrew) return;
+    const sessionId = crewModalSessionRef.current;
+    const targetTripId = crewTripId;
+    setIsReloadingCrew(true);
+    try {
+      const res = await apiClient.get('/api/v1/schedules');
+      const latestTrips: ScheduleRow[] = res.data ?? [];
+      qc.setQueryData(['schedules'], latestTrips);
+      if (crewModalSessionRef.current !== sessionId) return;
+      const updated = latestTrips.find((t) => t.maChuyen === targetTripId);
+      if (updated) {
+        applyTripSnapshotToModal(updated);
+        setCrewError('');
+        setHasVersionConflict(false);
+      } else {
+        setCrewError('Không tìm thấy chuyến xe sau khi tải lại danh sách.');
+      }
+    } catch {
+      if (crewModalSessionRef.current !== sessionId) return;
+      setCrewError('Không thể tải lại danh sách kíp lái mới nhất. Vui lòng kiểm tra kết nối và thử lại.');
+    } finally {
+      if (crewModalSessionRef.current === sessionId) {
+        setIsReloadingCrew(false);
+      }
     }
   };
 
@@ -159,6 +197,7 @@ export default function SchedulesPage() {
   };
 
   const submitCrew = () => {
+    if (!crewTripId || crewMutation.isPending || isReloadingCrew) return;
     const pendingId = crewForm.maNhanVien.trim();
     const finalList = [...crewDraft];
     if (pendingId) {
@@ -172,7 +211,12 @@ export default function SchedulesPage() {
       setCrewError('Danh sách phân công phải có ít nhất 1 nhân viên');
       return;
     }
-    crewMutation.mutate(finalList.map(({ maNhanVien, nhiemVu }) => ({ maNhanVien, nhiemVu })));
+    crewMutation.mutate({
+      tripId: crewTripId,
+      expectedVersion: modalCrewVersion,
+      assignments: finalList.map(({ maNhanVien, nhiemVu }) => ({ maNhanVien, nhiemVu })),
+      sessionId: crewModalSessionRef.current,
+    });
   };
 
   return (
@@ -223,13 +267,13 @@ export default function SchedulesPage() {
         </div>
       </Modal>
 
-      <Modal open={Boolean(crewTripId)} title="Phân công kíp lái" onClose={() => setCrewTripId(null)}>
+      <Modal open={Boolean(crewTripId)} title="Phân công kíp lái" onClose={closeCrewModal}>
         <div className="space-y-3">
           {crewError && (
             <div className="p-2 rounded bg-red-50 border border-red-200 text-xs text-red-700 space-y-2">
               <p>{crewError}</p>
               {hasVersionConflict && (
-                <Button type="button" variant="secondary" onClick={reloadLatestCrew}>
+                <Button type="button" variant="secondary" onClick={reloadLatestCrew} disabled={isReloadingCrew}>
                   Tải lại danh sách mới nhất
                 </Button>
               )}
@@ -266,7 +310,7 @@ export default function SchedulesPage() {
               <Button type="button" variant="secondary" onClick={addDraftMember}>Thêm vào danh sách</Button>
             </div>
           </div>
-          <Button onClick={submitCrew} disabled={crewMutation.isPending}>Xác nhận phân công</Button>
+          <Button onClick={submitCrew} disabled={crewMutation.isPending || isReloadingCrew}>Xác nhận phân công</Button>
         </div>
       </Modal>
 

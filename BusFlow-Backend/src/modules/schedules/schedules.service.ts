@@ -260,6 +260,19 @@ export class SchedulesService {
   }
 
   async assignCrew(maChuyen: string, dto: AssignCrewDto, actorId: string) {
+    if (
+      dto.expectedVersion !== undefined &&
+      (typeof dto.expectedVersion !== 'number' ||
+        !Number.isInteger(dto.expectedVersion) ||
+        dto.expectedVersion < 0 ||
+        dto.expectedVersion > 2147483647)
+    ) {
+      throw new BadRequestException({
+        code: 'INVALID_CREW_VERSION',
+        message: 'Phiên bản kíp lái (expectedVersion) không hợp lệ',
+      });
+    }
+
     const seenIds = new Set<string>();
     for (const item of dto.assignments) {
       if (seenIds.has(item.maNhanVien)) {
@@ -289,14 +302,23 @@ export class SchedulesService {
         });
       }
 
-      // When expectedVersion is provided, perform exact versioned replacement (allowing explicit deletions).
-      // When omitted by versionless callers, merge safely with existing crew to prevent silent lost updates.
+      // When expectedVersion is provided, perform exact versioned replacement (allowing explicit deletions & role changes).
+      // When omitted by legacy versionless callers, only allow safe append of new members and reject conflicting duties.
       const finalAssignments =
         dto.expectedVersion !== undefined
           ? dto.assignments
           : (() => {
               const merged = new Map(trip.phanCongs.map((p) => [p.maNhanVien, p.nhiemVu]));
               for (const item of dto.assignments) {
+                if (merged.has(item.maNhanVien)) {
+                  if (merged.get(item.maNhanVien) !== item.nhiemVu) {
+                    throw new ConflictException({
+                      code: 'CREW_VERSION_CONFLICT',
+                      message: 'Danh sách kíp lái đã được cập nhật bởi người khác. Vui lòng tải lại.',
+                    });
+                  }
+                  continue;
+                }
                 merged.set(item.maNhanVien, item.nhiemVu);
               }
               return Array.from(merged.entries()).map(([maNhanVien, nhiemVu]) => ({ maNhanVien, nhiemVu }));
