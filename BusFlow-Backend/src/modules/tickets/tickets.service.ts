@@ -1,0 +1,74 @@
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { VaiTro } from '@prisma/client';
+import { PrismaService } from '../../config/db';
+import { TicketPdfService } from './ticket-pdf.service';
+
+@Injectable()
+export class TicketsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly pdfService: TicketPdfService,
+  ) {}
+
+  async getMyTickets(userId: string) {
+    return this.prisma.veXe.findMany({
+      where: {
+        chiTiet: {
+          datVe: {
+            khachHang: { maNguoiDung: userId },
+          },
+        },
+      },
+      include: {
+        chiTiet: {
+          include: {
+            ghe: true,
+            tramLen: true,
+            tramXuong: true,
+            datVe: {
+              include: {
+                chuyen: { include: { tuyen: true, xe: true } },
+              },
+            },
+          },
+        },
+      },
+      orderBy: { ngayPhatHanh: 'desc' },
+    });
+  }
+
+  async getTicketById(maVe: string, userId: string, role: VaiTro) {
+    const ve = await this.prisma.veXe.findUnique({
+      where: { maVe },
+      include: {
+        chiTiet: {
+          include: {
+            ghe: true,
+            tramLen: true,
+            tramXuong: true,
+            datVe: {
+              include: {
+                khachHang: true,
+                chuyen: { include: { tuyen: true, xe: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!ve) throw new NotFoundException('Không tìm thấy vé xe');
+    if (
+      role === VaiTro.HANH_KHACH &&
+      ve.chiTiet.datVe.khachHang.maNguoiDung !== userId
+    ) {
+      throw new ForbiddenException('Không có quyền xem vé này');
+    }
+    return ve;
+  }
+
+  async getTicketPdfUrl(maVe: string, userId: string, role: VaiTro) {
+    const ve = await this.getTicketById(maVe, userId, role);
+    const url = await this.pdfService.getPresignedPdfUrl(ve.maVe);
+    return { maVe: ve.maVe, url };
+  }
+}
