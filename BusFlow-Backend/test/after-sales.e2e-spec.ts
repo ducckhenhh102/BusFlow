@@ -237,4 +237,86 @@ describe('Phase 3 Task 2: Cancel, Reschedule, Separated Refunds, Loyalty Clawbac
       .send({ maVe: completedTripTicket, soSao: 4 })
       .expect(409);
   });
+
+  it('completes positive-diff reschedule atomically when top-up webhook confirms, keeping old ticket HIEU_LUC until then', async () => {
+    const route = await prisma.tuyenDuong.findUniqueOrThrow({ where: { maTuyenCode: 'HN-HP' } });
+    const bus = await prisma.xe.findUniqueOrThrow({
+      where: { bienSo: '29B-400.04' },
+      include: { ghes: { orderBy: { soGhe: 'asc' } } },
+    });
+    const dep = new Date(Date.now() + 65 * 24 * 3600 * 1000);
+    const higherTrip = await prisma.chuyenXe.create({
+      data: {
+        maTuyen: route.maTuyen,
+        maXe: bus.maXe,
+        gioKhoiHanh: dep,
+        gioDenDuKien: new Date(dep.getTime() + 3 * 3600 * 1000),
+        giaVeCoBan: 300000,
+        trangThai: 'MO_BAN',
+      },
+    });
+    const dv = await prisma.datVe.create({
+      data: {
+        maKhachHang: khachHangId,
+        maChuyen: openTripId,
+        kenhBan: 'TRUC_TUYEN',
+        tongTien: ticketFare,
+        trangThai: 'DA_THANH_TOAN',
+        thoiHanThanhToan: new Date(),
+      },
+    });
+    const ct = await prisma.chiTietDatVe.create({
+      data: {
+        maDatVe: dv.maDatVe,
+        maChuyen: openTripId,
+        maGhe: bus.ghes[7].maGhe,
+        giaVe: ticketFare,
+        trangThai: 'DA_THANH_TOAN',
+        maTramLen: s1,
+        maTramXuong: s3,
+        thuTuLen: 1,
+        thuTuXuong: 3,
+      },
+    });
+    const oldMaVe = randomUUID();
+    await prisma.veXe.create({
+      data: { maVe: oldMaVe, maChiTiet: ct.maChiTiet, maQr: signTicketQr(oldMaVe, openTripId), trangThai: 'HIEU_LUC' },
+    });
+
+    const reqRes = await request(app.getHttpServer())
+      .post('/api/v1/after-sales/reschedule')
+      .set('Authorization', `Bearer ${passengerToken}`)
+      .send({
+        maVe: oldMaVe,
+        maChuyenMoi: higherTrip.maChuyen,
+        maGheMoi: bus.ghes[7].maGhe,
+        maTramLenMoi: s1,
+        maTramXuongMoi: s3,
+      })
+      .expect(201);
+
+    expect(reqRes.body.yeuCau.trangThai).toBe('CHO_THANH_TOAN_BU');
+    expect(reqRes.body.topUpDatVeId).toBeDefined();
+    // Before top-up payment confirms, old ticket MUST stay HIEU_LUC
+    expect((await prisma.veXe.findUniqueOrThrow({ where: { maVe: oldMaVe } })).trangThai).toBe('HIEU_LUC');
+
+    const topUpPayload = {
+      maDatVe: reqRes.body.topUpDatVeId,
+      maGiaoDich: `TOPUP-${randomUUID()}`,
+      soTien: 100000,
+    };
+    await request(app.getHttpServer())
+      .post('/api/v1/payments/webhook/SANDBOX')
+      .set('x-busflow-signature', mockGateway.signPayload(topUpPayload))
+      .send(topUpPayload)
+      .expect(200);
+
+    // After top-up confirms: old ticket -> DA_DOI, YeuCauDoiHuy -> HOAN_TAT with maVeMoi
+    expect((await prisma.veXe.findUniqueOrThrow({ where: { maVe: oldMaVe } })).trangThai).toBe('DA_DOI');
+    const updatedYc = await prisma.yeuCauDoiHuy.findUniqueOrThrow({
+      where: { maYeuCau: reqRes.body.yeuCau.maYeuCau },
+    });
+    expect(updatedYc.trangThai).toBe('HOAN_TAT');
+    expect(updatedYc.maVeMoi).toBeTruthy();
+  });
 });
