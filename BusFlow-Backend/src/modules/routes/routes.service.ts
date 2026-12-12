@@ -151,7 +151,34 @@ export class RoutesService {
     const route = await this.prisma.tuyenDuong.findUnique({ where: { maTuyen } });
     if (!route) throw new NotFoundException('Không tìm thấy tuyến đường');
 
+    const activeTrips = await this.prisma.chuyenXe.count({
+      where: {
+        maTuyen,
+        trangThai: { in: [TrangThaiChuyenXe.MO_BAN, TrangThaiChuyenXe.SAN_SANG, TrangThaiChuyenXe.DANG_CHAY] },
+      },
+    });
+    const activeBookingDetails = await this.prisma.chiTietDatVe.count({
+      where: {
+        chuyen: { maTuyen },
+        trangThai: { in: ['CHO_THANH_TOAN', 'DA_THANH_TOAN', 'DA_LEN_XE'] },
+      },
+    });
+    if (activeTrips > 0 || activeBookingDetails > 0) {
+      throw new ConflictException({
+        code: 'ROUTE_STOPS_LOCKED',
+        message: 'Không thể thay đổi danh sách trạm dừng khi tuyến đang có chuyến hoạt động hoặc vé hiệu lực',
+      });
+    }
+
     const sorted = [...dto.stops].sort((a, b) => a.thuTuDung - b.thuTuDung);
+    const stopIds = sorted.map((s) => s.maTram);
+    const validStops = await this.prisma.tramDung.findMany({
+      where: { maTram: { in: stopIds }, trangThai: TrangThaiKhaiThac.HOAT_DONG },
+      select: { maTram: true },
+    });
+    if (validStops.length !== new Set(stopIds).size) {
+      throw new BadRequestException('Danh sách có trạm dừng không tồn tại hoặc đã ngừng khai thác');
+    }
     const seenStops = new Set<string>();
     for (let i = 0; i < sorted.length; i++) {
       const cur = sorted[i];

@@ -15,28 +15,63 @@ interface RouteRow {
 
 export default function RoutesPage() {
   const qc = useQueryClient();
-  const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ maTuyenCode: '', benDi: '', benDen: '', cuLy: 100, giaToiThieu: 100000, giaToiDa: 300000 });
+  const [openRoute, setOpenRoute] = useState(false);
+  const [openStop, setOpenStop] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [form, setForm] = useState({
+    maTuyenCode: '',
+    benDi: '',
+    benDen: '',
+    cuLy: 100,
+    giaToiThieu: 100000,
+    giaToiDa: 300000,
+  });
+  const [stopForm, setStopForm] = useState({ tenTram: '', diaChi: '', tinhThanh: '' });
 
   const { data: routes = [] } = useQuery<RouteRow[]>({
     queryKey: ['routes'],
     queryFn: async () => (await apiClient.get('/api/v1/routes')).data,
   });
 
-  const createMutation = useMutation({
+  const createRouteMutation = useMutation({
     mutationFn: async () => apiClient.post('/api/v1/routes', form),
     onSuccess: () => {
+      setErrorMsg('');
       qc.invalidateQueries({ queryKey: ['routes'] });
-      setOpen(false);
+      setOpenRoute(false);
     },
+    onError: (err: any) => setErrorMsg(err?.response?.data?.message || 'Không thể tạo tuyến đường'),
+  });
+
+  const deactivateMutation = useMutation({
+    mutationFn: async (maTuyen: string) =>
+      apiClient.patch(`/api/v1/routes/${maTuyen}`, { trangThai: 'NGUNG_KHAI_THAC' }),
+    onSuccess: () => {
+      setErrorMsg('');
+      qc.invalidateQueries({ queryKey: ['routes'] });
+    },
+    onError: (err: any) => setErrorMsg(err?.response?.data?.message || 'Không thể ngừng khai thác tuyến'),
+  });
+
+  const createStopMutation = useMutation({
+    mutationFn: async () => apiClient.post('/api/v1/stops', stopForm),
+    onSuccess: () => {
+      setErrorMsg('');
+      setOpenStop(false);
+    },
+    onError: (err: any) => setErrorMsg(err?.response?.data?.message || 'Không thể tạo trạm dừng'),
   });
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-bold text-slate-900">Tuyến đường & Trạm dừng</h2>
-        <Button onClick={() => setOpen(true)}>Thêm tuyến</Button>
+        <div className="flex gap-2">
+          <Button variant="secondary" onClick={() => setOpenStop(true)}>Thêm trạm</Button>
+          <Button onClick={() => setOpenRoute(true)}>Thêm tuyến</Button>
+        </div>
       </div>
+      {errorMsg && <div className="p-3 rounded bg-red-50 border border-red-200 text-sm text-red-700">{errorMsg}</div>}
       <DataTable
         rowKey={(r) => r.maTuyen}
         rows={routes}
@@ -46,14 +81,35 @@ export default function RoutesPage() {
           { header: 'Cự ly', render: (r) => `${r.cuLy} km` },
           { header: 'Khung giá', render: (r) => `${Number(r.giaToiThieu).toLocaleString()} - ${Number(r.giaToiDa).toLocaleString()} đ` },
           { header: 'Trạng thái', render: (r) => <StatusBadge label={r.trangThai} tone={r.trangThai === 'HOAT_DONG' ? 'success' : 'neutral'} /> },
+          {
+            header: 'Thao tác',
+            render: (r) => (
+              <Button variant="danger" onClick={() => deactivateMutation.mutate(r.maTuyen)}>
+                Ngừng khai thác
+              </Button>
+            ),
+          },
         ]}
       />
-      <Modal open={open} title="Tạo tuyến mới" onClose={() => setOpen(false)}>
+      <Modal open={openRoute} title="Tạo tuyến mới" onClose={() => setOpenRoute(false)}>
         <div className="space-y-3">
           <input placeholder="Mã tuyến (VD: HN-QN)" className="w-full border rounded px-3 py-1.5 text-sm" value={form.maTuyenCode} onChange={(e) => setForm({ ...form, maTuyenCode: e.target.value })} />
           <input placeholder="Bến đi" className="w-full border rounded px-3 py-1.5 text-sm" value={form.benDi} onChange={(e) => setForm({ ...form, benDi: e.target.value })} />
           <input placeholder="Bến đến" className="w-full border rounded px-3 py-1.5 text-sm" value={form.benDen} onChange={(e) => setForm({ ...form, benDen: e.target.value })} />
-          <Button onClick={() => createMutation.mutate()} disabled={createMutation.isPending}>Lưu tuyến</Button>
+          <div className="grid grid-cols-3 gap-2">
+            <input type="number" placeholder="Cự ly (km)" className="border rounded px-2 py-1.5 text-sm" value={form.cuLy} onChange={(e) => setForm({ ...form, cuLy: Number(e.target.value) })} />
+            <input type="number" placeholder="Giá tối thiểu" className="border rounded px-2 py-1.5 text-sm" value={form.giaToiThieu} onChange={(e) => setForm({ ...form, giaToiThieu: Number(e.target.value) })} />
+            <input type="number" placeholder="Giá tối đa" className="border rounded px-2 py-1.5 text-sm" value={form.giaToiDa} onChange={(e) => setForm({ ...form, giaToiDa: Number(e.target.value) })} />
+          </div>
+          <Button onClick={() => createRouteMutation.mutate()} disabled={createRouteMutation.isPending}>Lưu tuyến</Button>
+        </div>
+      </Modal>
+      <Modal open={openStop} title="Thêm trạm dừng" onClose={() => setOpenStop(false)}>
+        <div className="space-y-3">
+          <input placeholder="Tên trạm" className="w-full border rounded px-3 py-1.5 text-sm" value={stopForm.tenTram} onChange={(e) => setStopForm({ ...stopForm, tenTram: e.target.value })} />
+          <input placeholder="Địa chỉ" className="w-full border rounded px-3 py-1.5 text-sm" value={stopForm.diaChi} onChange={(e) => setStopForm({ ...stopForm, diaChi: e.target.value })} />
+          <input placeholder="Tỉnh / Thành" className="w-full border rounded px-3 py-1.5 text-sm" value={stopForm.tinhThanh} onChange={(e) => setStopForm({ ...stopForm, tinhThanh: e.target.value })} />
+          <Button onClick={() => createStopMutation.mutate()} disabled={createStopMutation.isPending}>Lưu trạm</Button>
         </div>
       </Modal>
     </div>

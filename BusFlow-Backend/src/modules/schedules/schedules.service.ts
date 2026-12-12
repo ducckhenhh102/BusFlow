@@ -5,12 +5,15 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  ChucVu,
   HangBangLai,
   LoaiChinhSach,
   LoaiXe,
   NhiemVuChuyen,
+  Prisma,
   TrangThaiBaoTri,
   TrangThaiChuyenXe,
+  TrangThaiKhaiThac,
   TrangThaiNhanSu,
   TrangThaiXe,
 } from '@prisma/client';
@@ -24,6 +27,15 @@ import {
   SwapVehicleDto,
   UpdateScheduleStatusDto,
 } from './schedules.dto';
+
+const ALLOWED_STATUS_TRANSITIONS: Record<TrangThaiChuyenXe, TrangThaiChuyenXe[]> = {
+  [TrangThaiChuyenXe.NHAP]: [TrangThaiChuyenXe.MO_BAN, TrangThaiChuyenXe.DA_HUY],
+  [TrangThaiChuyenXe.MO_BAN]: [TrangThaiChuyenXe.SAN_SANG, TrangThaiChuyenXe.DA_HUY],
+  [TrangThaiChuyenXe.SAN_SANG]: [TrangThaiChuyenXe.DANG_CHAY, TrangThaiChuyenXe.DA_HUY],
+  [TrangThaiChuyenXe.DANG_CHAY]: [TrangThaiChuyenXe.HOAN_THANH],
+  [TrangThaiChuyenXe.HOAN_THANH]: [],
+  [TrangThaiChuyenXe.DA_HUY]: [],
+};
 
 @Injectable()
 export class SchedulesService {
@@ -41,8 +53,8 @@ export class SchedulesService {
     return hang === HangBangLai.E;
   }
 
-  private async getMinRestHours(): Promise<number> {
-    const policy = await this.prisma.chinhSachHeThong.findFirst({
+  private async getMinRestHours(tx: Prisma.TransactionClient | PrismaService = this.prisma): Promise<number> {
+    const policy = await tx.chinhSachHeThong.findFirst({
       where: { loaiChinhSach: LoaiChinhSach.NGHI_TAI_XE, trangThai: 'HIEU_LUC' },
       orderBy: { hieuLucTu: 'desc' },
     });
@@ -51,12 +63,13 @@ export class SchedulesService {
   }
 
   private async assertVehicleAvailable(
+    tx: Prisma.TransactionClient | PrismaService,
     maXe: string,
     start: Date,
     end: Date,
     excludeMaChuyen?: string,
   ) {
-    const xe = await this.prisma.xe.findUnique({ where: { maXe } });
+    const xe = await tx.xe.findUnique({ where: { maXe } });
     if (!xe) throw new NotFoundException('Không tìm thấy phương tiện');
     if (xe.trangThai !== TrangThaiXe.SAN_SANG || xe.trangThaiBaoTri !== TrangThaiBaoTri.BINH_THUONG) {
       throw new ConflictException({
@@ -72,7 +85,7 @@ export class SchedulesService {
       });
     }
 
-    const overlap = await this.prisma.chuyenXe.findFirst({
+    const overlap = await tx.chuyenXe.findFirst({
       where: {
         maXe,
         maChuyen: excludeMaChuyen ? { not: excludeMaChuyen } : undefined,
@@ -107,6 +120,9 @@ export class SchedulesService {
       throw new BadRequestException('Tuyến đường phải có ít nhất 2 trạm dừng');
     }
     const route = await this.prisma.tuyenDuong.findUniqueOrThrow({ where: { maTuyen: dto.maTuyen } });
+    if (route.trangThai !== TrangThaiKhaiThac.HOAT_DONG) {
+      throw new ConflictException({ code: 'ROUTE_INACTIVE', message: 'Tuyến đường đã ngừng khai thác' });
+    }
     if (dto.giaVeCoBan < Number(route.giaToiThieu) || dto.giaVeCoBan > Number(route.giaToiDa)) {
       throw new BadRequestException('Giá vé cơ bản phải nằm trong khung giá [giaToiThieu, giaToiDa] của tuyến');
     }
@@ -118,27 +134,32 @@ export class SchedulesService {
       throw new BadRequestException('gioDenDuKien phải lớn hơn gioKhoiHanh');
     }
 
-    await this.assertVehicleAvailable(dto.maXe, start, end);
-
-    const created = await this.prisma.chuyenXe.create({
-      data: {
-        maTuyen: dto.maTuyen,
-        maXe: dto.maXe,
-        gioKhoiHanh: start,
-        gioDenDuKien: end,
-        giaVeCoBan: dto.giaVeCoBan,
-        congDon: dto.congDon ?? null,
-        trangThai: dto.trangThai ?? TrangThaiChuyenXe.MO_BAN,
-      },
+    const created = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${dto.maXe}))`;
+      await this.assertVehicleAvailable(tx, dto.maXe, start, end);
+      const trip = await tx.chuyenXe.create({
+        data: {
+          maTuyen: dto.maTuyen,
+          maXe: dto.maXe,
+          gioKhoiHanh: start,
+          gioDenDuKien: end,
+          giaVeCoBan: dto.giaVeCoBan,
+          congDon: dto.congDon ?? null,
+          trangThai: dto.trangThai ?? TrangThaiChuyenXe.MO_BAN,
+        },
+      });
+      await tx.nhatKyKiemToan.create({
+        data: {
+          maNguoiDung: actorId,
+          hanhDong: 'CREATE_SCHEDULE',
+          doiTuong: 'ChuyenXe',
+          maDoiTuong: trip.maChuyen,
+          duLieuMoi: trip as unknown as Prisma.InputJsonValue,
+        },
+      });
+      return trip;
     });
 
-    await this.audit.record({
-      maNguoiDung: actorId,
-      hanhDong: 'CREATE_SCHEDULE',
-      doiTuong: 'ChuyenXe',
-      maDoiTuong: created.maChuyen,
-      duLieuMoi: created,
-    });
     return created;
   }
 
@@ -163,14 +184,19 @@ export class SchedulesService {
     return created;
   }
 
-  async assertCrewEligible(maChuyen: string, maNhanVien: string, nhiemVu: NhiemVuChuyen): Promise<void> {
-    const chuyen = await this.prisma.chuyenXe.findUnique({
+  async assertCrewEligible(
+    maChuyen: string,
+    maNhanVien: string,
+    nhiemVu: NhiemVuChuyen,
+    tx: Prisma.TransactionClient | PrismaService = this.prisma,
+  ): Promise<void> {
+    const chuyen = await tx.chuyenXe.findUnique({
       where: { maChuyen },
       include: { xe: true },
     });
     if (!chuyen) throw new NotFoundException('Không tìm thấy chuyến xe');
 
-    const nv = await this.prisma.nhanVien.findUnique({ where: { maNhanVien } });
+    const nv = await tx.nhanVien.findUnique({ where: { maNhanVien } });
     if (!nv || nv.trangThaiNhanSu !== TrangThaiNhanSu.DANG_LAM_VIEC) {
       throw new ConflictException({
         code: 'CREW_UNAVAILABLE',
@@ -178,7 +204,14 @@ export class SchedulesService {
       });
     }
 
-    if (nhiemVu === NhiemVuChuyen.TAI_XE_CHINH || nhiemVu === NhiemVuChuyen.TAI_XE_PHU) {
+    const isDriverTask = nhiemVu === NhiemVuChuyen.TAI_XE_CHINH || nhiemVu === NhiemVuChuyen.TAI_XE_PHU;
+    if (isDriverTask) {
+      if (nv.chucVu !== ChucVu.TAI_XE) {
+        throw new ConflictException({
+          code: 'INVALID_CREW_POSITION',
+          message: 'Chỉ nhân viên có chức vụ TAI_XE mới được phân công lái xe',
+        });
+      }
       if (!this.isLicenseValidForVehicle(nv.hangBangLai, chuyen.xe.loaiXe)) {
         throw new ConflictException({
           code: 'DRIVER_LICENSE_INCOMPATIBLE',
@@ -192,14 +225,19 @@ export class SchedulesService {
           message: 'Giấy phép lái xe đã hết hạn tại ngày khởi hành',
         });
       }
+    } else if (nv.chucVu !== ChucVu.PHU_XE && nv.chucVu !== ChucVu.TAI_XE) {
+      throw new ConflictException({
+        code: 'INVALID_CREW_POSITION',
+        message: 'Chỉ nhân viên có chức vụ PHU_XE hoặc TAI_XE mới được phân công phụ xe',
+      });
     }
 
-    const minRestHours = await this.getMinRestHours();
+    const minRestHours = await this.getMinRestHours(tx);
     const restMs = minRestHours * 3600 * 1000;
     const windowStart = new Date(chuyen.gioKhoiHanh.getTime() - restMs);
     const windowEnd = new Date(chuyen.gioDenDuKien.getTime() + restMs);
 
-    const conflictingAssignment = await this.prisma.phanCongChuyenXe.findFirst({
+    const conflictingAssignment = await tx.phanCongChuyenXe.findFirst({
       where: {
         maNhanVien,
         maChuyen: { not: maChuyen },
@@ -219,11 +257,31 @@ export class SchedulesService {
   }
 
   async assignCrew(maChuyen: string, dto: AssignCrewDto, actorId: string) {
-    for (const item of dto.assignments) {
-      await this.assertCrewEligible(maChuyen, item.maNhanVien, item.nhiemVu);
-    }
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT ma_chuyen FROM chuyen_xe WHERE ma_chuyen = ${maChuyen}::uuid FOR UPDATE`;
+      const trip = await tx.chuyenXe.findUnique({ where: { maChuyen } });
+      if (!trip) throw new NotFoundException('Không tìm thấy chuyến xe');
+      if (trip.trangThai === TrangThaiChuyenXe.HOAN_THANH || trip.trangThai === TrangThaiChuyenXe.DA_HUY) {
+        throw new ConflictException({ code: 'TRIP_CLOSED', message: 'Không thể phân công kíp lái cho chuyến đã hoàn thành hoặc đã hủy' });
+      }
+      if (
+        (trip.trangThai === TrangThaiChuyenXe.SAN_SANG || trip.trangThai === TrangThaiChuyenXe.DANG_CHAY) &&
+        !dto.assignments.some((a) => a.nhiemVu === NhiemVuChuyen.TAI_XE_CHINH)
+      ) {
+        throw new ConflictException({
+          code: 'MISSING_MAIN_DRIVER',
+          message: 'Chuyến đã SAN_SANG hoặc DANG_CHAY phải luôn có ít nhất 1 TAI_XE_CHINH',
+        });
+      }
 
-    const result = await this.prisma.$transaction(async (tx) => {
+      const sortedStaffIds = [...new Set(dto.assignments.map((a) => a.maNhanVien))].sort();
+      for (const staffId of sortedStaffIds) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${staffId}))`;
+      }
+      for (const item of dto.assignments) {
+        await this.assertCrewEligible(maChuyen, item.maNhanVien, item.nhiemVu, tx);
+      }
+
       await tx.phanCongChuyenXe.deleteMany({ where: { maChuyen } });
       await tx.phanCongChuyenXe.createMany({
         data: dto.assignments.map((a) => ({
@@ -232,20 +290,20 @@ export class SchedulesService {
           nhiemVu: a.nhiemVu,
         })),
       });
+      await tx.nhatKyKiemToan.create({
+        data: {
+          maNguoiDung: actorId,
+          hanhDong: 'ASSIGN_CREW',
+          doiTuong: 'ChuyenXe',
+          maDoiTuong: maChuyen,
+          duLieuMoi: dto.assignments as unknown as Prisma.InputJsonValue,
+        },
+      });
       return tx.phanCongChuyenXe.findMany({
         where: { maChuyen },
         include: { nhanVien: true },
       });
     });
-
-    await this.audit.record({
-      maNguoiDung: actorId,
-      hanhDong: 'ASSIGN_CREW',
-      doiTuong: 'ChuyenXe',
-      maDoiTuong: maChuyen,
-      duLieuMoi: dto.assignments,
-    });
-    return result;
   }
 
   async updateStatus(maChuyen: string, dto: UpdateScheduleStatusDto, actorId: string) {
@@ -254,6 +312,18 @@ export class SchedulesService {
       include: { phanCongs: true },
     });
     if (!existing) throw new NotFoundException('Không tìm thấy chuyến xe');
+
+    const allowed = ALLOWED_STATUS_TRANSITIONS[existing.trangThai] ?? [];
+    if (!allowed.includes(dto.trangThai)) {
+      throw new ConflictException({
+        code: 'INVALID_STATUS_TRANSITION',
+        message: `Không thể chuyển trạng thái chuyến từ ${existing.trangThai} sang ${dto.trangThai}`,
+      });
+    }
+
+    if (dto.trangThai === TrangThaiChuyenXe.MO_BAN) {
+      await this.assertVehicleAvailable(this.prisma, existing.maXe, existing.gioKhoiHanh, existing.gioDenDuKien, maChuyen);
+    }
 
     if (dto.trangThai === TrangThaiChuyenXe.SAN_SANG) {
       const hasMainDriver = existing.phanCongs.some((p) => p.nhiemVu === NhiemVuChuyen.TAI_XE_CHINH);
@@ -265,9 +335,25 @@ export class SchedulesService {
       }
     }
 
+    if (dto.trangThai === TrangThaiChuyenXe.DA_HUY) {
+      const activeBookings = await this.prisma.chiTietDatVe.count({
+        where: { maChuyen, trangThai: { in: ['CHO_THANH_TOAN', 'DA_THANH_TOAN', 'DA_LEN_XE'] } },
+      });
+      if (activeBookings > 0) {
+        throw new ConflictException({
+          code: 'TRIP_HAS_ACTIVE_BOOKINGS',
+          message: 'Chuyến xe đang có vé hiệu lực; cần sử dụng quy trình hủy chuyến kèm hoàn tiền',
+        });
+      }
+    }
+
     const updated = await this.prisma.chuyenXe.update({
       where: { maChuyen },
-      data: { trangThai: dto.trangThai },
+      data: {
+        trangThai: dto.trangThai,
+        gioDiThucTe: dto.trangThai === TrangThaiChuyenXe.DANG_CHAY ? new Date() : undefined,
+        gioDenThucTe: dto.trangThai === TrangThaiChuyenXe.HOAN_THANH ? new Date() : undefined,
+      },
     });
     await this.audit.record({
       maNguoiDung: actorId,
@@ -281,37 +367,65 @@ export class SchedulesService {
   }
 
   async swapVehicle(maChuyen: string, dto: SwapVehicleDto, actorId: string) {
-    const chuyen = await this.prisma.chuyenXe.findUnique({
-      where: { maChuyen },
-      include: { xe: true },
-    });
-    if (!chuyen) throw new NotFoundException('Không tìm thấy chuyến xe');
-    if (chuyen.maXe === dto.maXeMoi) {
-      throw new BadRequestException('Xe mới phải khác xe hiện tại');
-    }
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT ma_chuyen FROM chuyen_xe WHERE ma_chuyen = ${maChuyen}::uuid FOR UPDATE`;
 
-    const newXe = await this.assertVehicleAvailable(dto.maXeMoi, chuyen.gioKhoiHanh, chuyen.gioDenDuKien, maChuyen);
-
-    const activeDetails = await this.prisma.chiTietDatVe.findMany({
-      where: {
-        maChuyen,
-        trangThai: { in: ['CHO_THANH_TOAN', 'DA_THANH_TOAN', 'DA_LEN_XE'] },
-      },
-      include: { ghe: true },
-    });
-
-    if (activeDetails.length > 0 && newXe.loaiXe !== chuyen.xe.loaiXe) {
-      throw new ConflictException({
-        code: 'INCOMPATIBLE_VEHICLE_TYPE',
-        message: 'Không thể đổi sang loại xe khác khi chuyến đã có vé hiệu lực',
+      const chuyen = await tx.chuyenXe.findUnique({
+        where: { maChuyen },
+        include: { xe: true, phanCongs: { include: { nhanVien: true } } },
       });
-    }
+      if (!chuyen) throw new NotFoundException('Không tìm thấy chuyến xe');
+      if (
+        chuyen.trangThai === TrangThaiChuyenXe.DANG_CHAY ||
+        chuyen.trangThai === TrangThaiChuyenXe.HOAN_THANH ||
+        chuyen.trangThai === TrangThaiChuyenXe.DA_HUY
+      ) {
+        throw new ConflictException({
+          code: 'TRIP_NOT_SWAPPABLE',
+          message: `Không thể đổi xe khi chuyến đang ở trạng thái ${chuyen.trangThai}`,
+        });
+      }
+      if (chuyen.maXe === dto.maXeMoi) {
+        throw new BadRequestException('Xe mới phải khác xe hiện tại');
+      }
 
-    const newSeats = await this.prisma.ghe.findMany({ where: { maXe: dto.maXeMoi } });
-    const newSeatByCode = new Map(newSeats.map((s) => [s.soGhe, s.maGhe]));
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${dto.maXeMoi}))`;
+      const newXe = await this.assertVehicleAvailable(tx, dto.maXeMoi, chuyen.gioKhoiHanh, chuyen.gioDenDuKien, maChuyen);
 
-    const remappedSeats = await this.prisma.$transaction(async (tx) => {
-      let count = 0;
+      // Re-validate assigned drivers' licenses against the replacement vehicle type
+      for (const assignment of chuyen.phanCongs) {
+        if (
+          assignment.nhiemVu === NhiemVuChuyen.TAI_XE_CHINH ||
+          assignment.nhiemVu === NhiemVuChuyen.TAI_XE_PHU
+        ) {
+          if (!this.isLicenseValidForVehicle(assignment.nhanVien.hangBangLai, newXe.loaiXe)) {
+            throw new ConflictException({
+              code: 'ASSIGNED_DRIVER_LICENSE_INCOMPATIBLE',
+              message: `Tài xế ${assignment.nhanVien.hoTen} (${assignment.nhanVien.hangBangLai ?? 'chưa có'}) không đủ hạng bằng lái cho xe thay thế ${newXe.loaiXe}`,
+            });
+          }
+        }
+      }
+
+      const activeDetails = await tx.chiTietDatVe.findMany({
+        where: {
+          maChuyen,
+          trangThai: { in: ['CHO_THANH_TOAN', 'DA_THANH_TOAN', 'DA_LEN_XE'] },
+        },
+        include: { ghe: true },
+      });
+
+      if (activeDetails.length > 0 && newXe.loaiXe !== chuyen.xe.loaiXe) {
+        throw new ConflictException({
+          code: 'INCOMPATIBLE_VEHICLE_TYPE',
+          message: 'Không thể đổi sang loại xe khác khi chuyến đã có vé hiệu lực',
+        });
+      }
+
+      const newSeats = await tx.ghe.findMany({ where: { maXe: dto.maXeMoi } });
+      const newSeatByCode = new Map(newSeats.map((s) => [s.soGhe, s.maGhe]));
+
+      let remappedSeats = 0;
       for (const detail of activeDetails) {
         const targetSeatId = newSeatByCode.get(detail.ghe.soGhe);
         if (!targetSeatId) {
@@ -324,25 +438,27 @@ export class SchedulesService {
           where: { maChiTiet: detail.maChiTiet },
           data: { maGhe: targetSeatId },
         });
-        count++;
+        remappedSeats++;
       }
+
       await tx.chuyenXe.update({
         where: { maChuyen },
         data: { maXe: dto.maXeMoi },
       });
-      return count;
-    });
 
-    await this.audit.record({
-      maNguoiDung: actorId,
-      hanhDong: 'SWAP_VEHICLE',
-      doiTuong: 'ChuyenXe',
-      maDoiTuong: maChuyen,
-      duLieuCu: { maXe: chuyen.maXe },
-      duLieuMoi: { maXe: dto.maXeMoi, lyDo: dto.lyDo, remappedSeats },
-    });
+      await tx.nhatKyKiemToan.create({
+        data: {
+          maNguoiDung: actorId,
+          hanhDong: 'SWAP_VEHICLE',
+          doiTuong: 'ChuyenXe',
+          maDoiTuong: maChuyen,
+          duLieuCu: { maXe: chuyen.maXe },
+          duLieuMoi: { maXe: dto.maXeMoi, lyDo: dto.lyDo, remappedSeats },
+        },
+      });
 
-    return { maChuyen, maXeCu: chuyen.maXe, maXeMoi: dto.maXeMoi, remappedSeats };
+      return { maChuyen, maXeCu: chuyen.maXe, maXeMoi: dto.maXeMoi, remappedSeats };
+    });
   }
 
   async getSurgeSuggestions() {

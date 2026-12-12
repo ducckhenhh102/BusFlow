@@ -1,6 +1,6 @@
 import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { TrangThaiTaiKhoan, VaiTro } from '@prisma/client';
+import { TrangThaiNhanSu, TrangThaiTaiKhoan, VaiTro } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../../config/db';
 import { loadEnv } from '../../config/env';
@@ -14,6 +14,24 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
   ) {}
+
+  private buildProfile(user: {
+    maNguoiDung: string;
+    tenDangNhap: string;
+    vaiTro: VaiTro;
+    nhanVien?: { maNhanVien: string; hoTen: string; chucVu: any; trangThaiNhanSu: TrangThaiNhanSu } | null;
+    khachHang?: { maKhachHang: string; hoTen: string } | null;
+  }) {
+    return {
+      maNguoiDung: user.maNguoiDung,
+      tenDangNhap: user.tenDangNhap,
+      vaiTro: user.vaiTro,
+      chucVu: user.nhanVien?.chucVu ?? null,
+      maNhanVien: user.nhanVien?.maNhanVien ?? null,
+      maKhachHang: user.khachHang?.maKhachHang ?? null,
+      hoTen: user.nhanVien?.hoTen ?? user.khachHang?.hoTen ?? user.tenDangNhap,
+    };
+  }
 
   async register(dto: RegisterDto) {
     const existing = await this.prisma.nguoiDung.findUnique({
@@ -56,6 +74,8 @@ export class AuthService {
         maNguoiDung: created.user.maNguoiDung,
         tenDangNhap: created.user.tenDangNhap,
         vaiTro: created.user.vaiTro,
+        chucVu: null,
+        maNhanVien: null,
         maKhachHang: created.kh.maKhachHang,
         hoTen: created.kh.hoTen,
       },
@@ -67,7 +87,11 @@ export class AuthService {
       where: { tenDangNhap: dto.tenDangNhap },
       include: { nhanVien: true, khachHang: true },
     });
-    if (!user || user.trangThai !== TrangThaiTaiKhoan.HOAT_DONG) {
+    if (
+      !user ||
+      user.trangThai !== TrangThaiTaiKhoan.HOAT_DONG ||
+      (user.nhanVien && user.nhanVien.trangThaiNhanSu === TrangThaiNhanSu.NGHI_VIEC)
+    ) {
       throw new UnauthorizedException({ code: 'INVALID_CREDENTIALS', message: 'Thông tin đăng nhập không đúng' });
     }
     const ok = await bcrypt.compare(dto.matKhau, user.matKhauHash);
@@ -84,35 +108,53 @@ export class AuthService {
       maKhachHang: user.khachHang?.maKhachHang,
     };
     const tokens = await signTokenPair(this.jwt, payload);
-    return {
-      ...tokens,
-      user: {
-        maNguoiDung: user.maNguoiDung,
-        tenDangNhap: user.tenDangNhap,
-        vaiTro: user.vaiTro,
-        chucVu: user.nhanVien?.chucVu ?? null,
-        maNhanVien: user.nhanVien?.maNhanVien ?? null,
-        maKhachHang: user.khachHang?.maKhachHang ?? null,
-        hoTen: user.nhanVien?.hoTen ?? user.khachHang?.hoTen ?? user.tenDangNhap,
-      },
-    };
+    return { ...tokens, user: this.buildProfile(user) };
+  }
+
+  async getProfile(maNguoiDung: string) {
+    const user = await this.prisma.nguoiDung.findUnique({
+      where: { maNguoiDung },
+      include: { nhanVien: true, khachHang: true },
+    });
+    if (
+      !user ||
+      user.trangThai !== TrangThaiTaiKhoan.HOAT_DONG ||
+      (user.nhanVien && user.nhanVien.trangThaiNhanSu === TrangThaiNhanSu.NGHI_VIEC)
+    ) {
+      throw new UnauthorizedException({ code: 'ACCOUNT_DISABLED', message: 'Tài khoản đã bị khóa hoặc ngừng hoạt động' });
+    }
+    return this.buildProfile(user);
   }
 
   async refresh(refreshToken: string) {
+    let decoded: JwtPayload;
     try {
       const env = loadEnv();
-      const decoded = await this.jwt.verifyAsync<JwtPayload>(refreshToken, { secret: env.JWT_REFRESH_SECRET });
-      const payload: JwtPayload = {
-        sub: decoded.sub,
-        tenDangNhap: decoded.tenDangNhap,
-        vaiTro: decoded.vaiTro,
-        chucVu: decoded.chucVu,
-        maNhanVien: decoded.maNhanVien,
-        maKhachHang: decoded.maKhachHang,
-      };
-      return signTokenPair(this.jwt, payload);
+      decoded = await this.jwt.verifyAsync<JwtPayload>(refreshToken, { secret: env.JWT_REFRESH_SECRET });
     } catch {
       throw new UnauthorizedException({ code: 'INVALID_REFRESH_TOKEN', message: 'Refresh token không hợp lệ' });
     }
+
+    const user = await this.prisma.nguoiDung.findUnique({
+      where: { maNguoiDung: decoded.sub },
+      include: { nhanVien: true, khachHang: true },
+    });
+    if (
+      !user ||
+      user.trangThai !== TrangThaiTaiKhoan.HOAT_DONG ||
+      (user.nhanVien && user.nhanVien.trangThaiNhanSu === TrangThaiNhanSu.NGHI_VIEC)
+    ) {
+      throw new UnauthorizedException({ code: 'ACCOUNT_DISABLED', message: 'Tài khoản đã bị khóa hoặc ngừng hoạt động' });
+    }
+
+    const payload: JwtPayload = {
+      sub: user.maNguoiDung,
+      tenDangNhap: user.tenDangNhap,
+      vaiTro: user.vaiTro,
+      chucVu: user.nhanVien?.chucVu,
+      maNhanVien: user.nhanVien?.maNhanVien,
+      maKhachHang: user.khachHang?.maKhachHang,
+    };
+    return signTokenPair(this.jwt, payload);
   }
 }

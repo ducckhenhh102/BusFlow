@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 import App from '../App';
 import FleetPage from '../pages/FleetPage';
-import { AuthContext, AuthUser, apiClient } from '@busflow/ui';
+import { AuthContext, AuthUser, apiClient, canAccess } from '@busflow/ui';
 
 function renderWithAuth(ui: React.ReactElement, user: AuthUser | null, initialPath = '/schedules') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -26,16 +26,25 @@ function renderWithAuth(ui: React.ReactElement, user: AuthUser | null, initialPa
 }
 
 describe('Admin Ops Core UI', () => {
-  it('hides Ops navigation and blocks /schedules for HANH_KHACH role', () => {
+  it('hides Ops navigation and blocks /schedules for HANH_KHACH and KE_TOAN (vaiTro=ADMIN, chucVu=KE_TOAN)', () => {
     renderWithAuth(
       <App />,
       { maNguoiDung: 'u1', tenDangNhap: '0912345678', vaiTro: 'HANH_KHACH', chucVu: null, hoTen: 'Khach' },
       '/schedules',
     );
     expect(screen.getByText(/không có quyền truy cập/i)).toBeInTheDocument();
+
+    const keToan: AuthUser = {
+      maNguoiDung: 'u-kt',
+      tenDangNhap: 'ketoan',
+      vaiTro: 'ADMIN',
+      chucVu: 'KE_TOAN',
+      hoTen: 'Ke Toan',
+    };
+    expect(canAccess(keToan, ['ADMIN', 'DIEU_HANH'], ['ADMIN', 'DIEU_HANH', 'DOI_XE', 'LANH_DAO'])).toBe(false);
   });
 
-  it('renders 2-floor seat matrix when selecting a GIUONG_NAM_36 vehicle', async () => {
+  it('renders 2-floor 3-column sleeper seat matrix when selecting a GIUONG_NAM_36 vehicle', async () => {
     vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
       if (url === '/api/v1/vehicles') {
         return {
@@ -72,5 +81,6 @@ describe('Admin Ops Core UI', () => {
     );
     expect(await screen.findByText('Tầng 1')).toBeInTheDocument();
     expect(await screen.findByText('Tầng 2')).toBeInTheDocument();
+    expect(screen.getByTestId('seat-grid-floor-1').className).toContain('grid-cols-3');
   });
 });

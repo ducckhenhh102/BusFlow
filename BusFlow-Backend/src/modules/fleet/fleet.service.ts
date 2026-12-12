@@ -64,19 +64,23 @@ export class FleetService {
       dto.trangThai === TrangThaiXe.NGUNG_VAN_HANH ||
       dto.trangThaiBaoTri === TrangThaiBaoTri.DANG_BAO_TRI
     ) {
+      const now = new Date();
       const activeTrips = await this.prisma.chuyenXe.count({
         where: {
           maXe,
-          gioKhoiHanh: { gt: new Date() },
-          trangThai: {
-            in: [TrangThaiChuyenXe.MO_BAN, TrangThaiChuyenXe.SAN_SANG, TrangThaiChuyenXe.DANG_CHAY],
-          },
+          OR: [
+            { trangThai: TrangThaiChuyenXe.DANG_CHAY },
+            {
+              trangThai: { in: [TrangThaiChuyenXe.MO_BAN, TrangThaiChuyenXe.SAN_SANG] },
+              gioDenDuKien: { gt: now },
+            },
+          ],
         },
       });
       if (activeTrips > 0) {
         throw new ConflictException({
           code: 'VEHICLE_IN_ACTIVE_TRIP',
-          message: 'Không thể ngưng vận hành hoặc bảo trì xe đang được gán cho chuyến sắp chạy',
+          message: 'Không thể ngưng vận hành hoặc bảo trì xe đang chạy hoặc được gán cho chuyến sắp chạy',
         });
       }
     }
@@ -106,16 +110,24 @@ export class FleetService {
     const xe = await this.prisma.xe.findUnique({ where: { maXe } });
     if (!xe) throw new NotFoundException('Không tìm thấy phương tiện');
 
-    const activeBookingCount = await this.prisma.chiTietDatVe.count({
-      where: {
-        ghe: { maXe },
-        trangThai: { in: ['CHO_THANH_TOAN', 'DA_THANH_TOAN', 'DA_LEN_XE'] },
-      },
-    });
-    if (activeBookingCount > 0) {
+    const maxFloor = Math.max(...dto.seats.map((s) => s.tang));
+    if (dto.seats.some((s) => s.tang < 1 || s.tang > 2)) {
+      throw new ConflictException({ code: 'INVALID_FLOOR', message: 'Số tầng ghế phải là 1 hoặc 2' });
+    }
+
+    const [activeTripCount, seatRefCount] = await Promise.all([
+      this.prisma.chuyenXe.count({
+        where: {
+          maXe,
+          trangThai: { in: [TrangThaiChuyenXe.MO_BAN, TrangThaiChuyenXe.SAN_SANG, TrangThaiChuyenXe.DANG_CHAY] },
+        },
+      }),
+      this.prisma.chiTietDatVe.count({ where: { ghe: { maXe } } }),
+    ]);
+    if (activeTripCount > 0 || seatRefCount > 0) {
       throw new ConflictException({
         code: 'SEAT_MATRIX_LOCKED',
-        message: 'Không thể thay đổi sơ đồ ghế khi xe đang có vé hiệu lực',
+        message: 'Không thể thay thế sơ đồ ghế khi xe đang có chuyến hoạt động hoặc lịch sử đặt vé',
       });
     }
 
@@ -126,7 +138,7 @@ export class FleetService {
       });
       await tx.xe.update({
         where: { maXe },
-        data: { soCho: dto.seats.length },
+        data: { soCho: dto.seats.length, soTang: maxFloor },
       });
       return tx.ghe.findMany({
         where: { maXe },

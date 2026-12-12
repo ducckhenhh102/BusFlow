@@ -4,6 +4,7 @@ import {
   IsArray,
   IsDateString,
   IsEnum,
+  IsIn,
   IsInt,
   IsNumber,
   IsOptional,
@@ -39,7 +40,7 @@ export class CreateScheduleDto {
   congDon?: string;
 
   @IsOptional()
-  @IsEnum(TrangThaiChuyenXe)
+  @IsIn([TrangThaiChuyenXe.NHAP, TrangThaiChuyenXe.MO_BAN])
   trangThai?: TrangThaiChuyenXe;
 }
 

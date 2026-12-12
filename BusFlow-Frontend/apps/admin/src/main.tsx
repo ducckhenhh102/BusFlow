@@ -7,13 +7,15 @@ import App from './App';
 import './index.css';
 
 const queryClient = new QueryClient();
+const routerBasename =
+  typeof window !== 'undefined' && window.location.pathname.startsWith('/admin') ? '/admin' : '/';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ThemeProvider>
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
-          <BrowserRouter>
+          <BrowserRouter basename={routerBasename}>
             <App />
           </BrowserRouter>
         </AuthProvider>
