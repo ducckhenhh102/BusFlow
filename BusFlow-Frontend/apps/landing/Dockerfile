@@ -1,11 +1,9 @@
 FROM node:20-alpine AS builder
 WORKDIR /app
+ENV NODE_OPTIONS="--dns-result-order=ipv4first"
 COPY package.json ./
-COPY packages/ui/package.json ./packages/ui/package.json
-COPY apps/user/package.json ./apps/user/package.json
-COPY apps/admin/package.json ./apps/admin/package.json
 COPY apps/landing/package.json ./apps/landing/package.json
-RUN npm install
+RUN npm install --no-audit --no-fund --workspace=@busflow/landing
 COPY apps/landing ./apps/landing
 RUN npm run build -w @busflow/landing
 

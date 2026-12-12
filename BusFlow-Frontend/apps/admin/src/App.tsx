@@ -5,6 +5,7 @@ import Login from './pages/Login';
 import RoutesPage from './pages/RoutesPage';
 import FleetPage from './pages/FleetPage';
 import SchedulesPage from './pages/SchedulesPage';
+import { CounterBookingPage } from './pages/CounterBookingPage';
 
 function AdminShell() {
   const { user, loading, logout } = useAuth();
@@ -35,6 +36,7 @@ function AdminShell() {
             <Link to="/routes" className="hover:text-blue-700">Tuyến đường</Link>
             <Link to="/fleet" className="hover:text-blue-700">Đội xe</Link>
             <Link to="/schedules" className="hover:text-blue-700">Lịch chạy</Link>
+            <Link to="/counter" className="hover:text-blue-700">Bán vé tại quầy</Link>
           </nav>
         </div>
         <div className="flex items-center gap-3 text-sm">
@@ -47,6 +49,7 @@ function AdminShell() {
           <Route path="/routes" element={<RoutesPage />} />
           <Route path="/fleet" element={<FleetPage />} />
           <Route path="/schedules" element={<SchedulesPage />} />
+          <Route path="/counter" element={<CounterBookingPage />} />
           <Route path="*" element={<Navigate to="/routes" replace />} />
         </Routes>
       </main>
