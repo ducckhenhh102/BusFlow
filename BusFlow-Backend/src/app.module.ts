@@ -13,6 +13,9 @@ import { BookingModule } from './modules/booking/booking.module';
 import { TicketsModule } from './modules/tickets/tickets.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { BoardingModule } from './modules/boarding/boarding.module';
+import { AfterSalesModule } from './modules/afterSales/after-sales.module';
+import { CargoModule } from './modules/cargo/cargo.module';
 
 @Module({
   imports: [
@@ -27,6 +30,9 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
     TicketsModule,
     PaymentsModule,
     NotificationsModule,
+    BoardingModule,
+    AfterSalesModule,
+    CargoModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_FILTER, useClass: PrismaErrorFilter }],

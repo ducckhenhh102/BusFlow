@@ -109,3 +109,23 @@ export class SwapVehicleDto {
   @MinLength(3)
   lyDo: string;
 }
+
+export class UpdateDisruptionDto {
+  @IsOptional()
+  @IsDateString()
+  gioKhoiHanh?: string;
+
+  @IsOptional()
+  @IsString()
+  congDon?: string;
+
+  @IsString()
+  @MinLength(3)
+  lyDo: string;
+}
+
+export class CancelTripDto {
+  @IsString()
+  @MinLength(3)
+  lyDo: string;
+}

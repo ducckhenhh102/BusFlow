@@ -4,6 +4,14 @@ import { PrismaService } from '../config/db';
 import { RabbitMqService } from '../config/rabbitmq';
 import { BookingConfirmedEvent } from './notifications.worker';
 
+export interface TicketCancelledEvent {
+  eventId: string;
+  maVe: string;
+  maDatVe: string;
+  maKhachHang: string;
+  ticketFare: number;
+}
+
 function resolveTier(points: number): HangThanhVien {
   if (points >= 1500) return HangThanhVien.KIM_CUONG;
   if (points >= 500) return HangThanhVien.VANG;
@@ -26,16 +34,25 @@ export class LoyaltyWorker implements OnModuleInit {
       if (!ch) return;
       await ch.assertExchange('busflow.dlx', 'topic', { durable: true });
       await ch.assertExchange('busflow.events', 'topic', { durable: true });
-      await ch.assertQueue('q.loyalty', {
-        durable: true,
+      const prefix = process.env.RABBITMQ_QUEUE_PREFIX || '';
+      const queueName = `${prefix}q.loyalty`;
+      await ch.assertQueue(queueName, {
+        durable: !prefix,
+        autoDelete: Boolean(prefix),
         arguments: { 'x-dead-letter-exchange': 'busflow.dlx' },
       });
-      await ch.bindQueue('q.loyalty', 'busflow.events', 'booking.confirmed');
-      await ch.consume('q.loyalty', async (msg) => {
+      await ch.bindQueue(queueName, 'busflow.events', 'booking.confirmed');
+      await ch.bindQueue(queueName, 'busflow.events', 'ticket.cancelled');
+      await ch.consume(queueName, async (msg) => {
         if (!msg) return;
         try {
-          const payload = JSON.parse(msg.content.toString()) as BookingConfirmedEvent;
-          await this.handleBookingConfirmed(payload);
+          const routingKey = msg.fields.routingKey;
+          const payload = JSON.parse(msg.content.toString());
+          if (routingKey === 'ticket.cancelled') {
+            await this.handleTicketCancelled(payload as TicketCancelledEvent);
+          } else {
+            await this.handleBookingConfirmed(payload as BookingConfirmedEvent);
+          }
           ch.ack(msg);
         } catch (err) {
           this.logger.warn(`Failed processing loyalty event: ${(err as Error).message}`);
@@ -79,7 +96,43 @@ export class LoyaltyWorker implements OnModuleInit {
       });
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-        return; // Idempotent duplicate event
+        return;
+      }
+      throw err;
+    }
+  }
+
+  async handleTicketCancelled(evt: TicketCancelledEvent) {
+    const clawback = Math.floor(Number(evt.ticketFare || 0) / 100000);
+    const maSuKien = `clawback:${evt.eventId}`;
+
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT ma_khach_hang FROM khach_hang WHERE ma_khach_hang = ${evt.maKhachHang}::uuid FOR UPDATE`;
+        const kh = await tx.khachHang.findUniqueOrThrow({ where: { maKhachHang: evt.maKhachHang } });
+
+        await tx.lichSuDiemThuong.create({
+          data: {
+            maKhachHang: evt.maKhachHang,
+            maDatVe: evt.maDatVe,
+            loaiBienDong: LoaiBienDongDiem.DIEU_CHINH_HUY,
+            soDiem: -clawback,
+            maSuKien,
+          },
+        });
+
+        const nextPoints = Math.max(0, kh.tongDiem - clawback);
+        await tx.khachHang.update({
+          where: { maKhachHang: evt.maKhachHang },
+          data: {
+            tongDiem: nextPoints,
+            hangThanhVien: resolveTier(nextPoints),
+          },
+        });
+      });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        return;
       }
       throw err;
     }
