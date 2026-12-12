@@ -9,9 +9,11 @@ RUN npm install
 
 COPY tsconfig.json nest-cli.json ./
 COPY prisma ./prisma
+RUN npx prisma generate
+
 COPY src ./src
 COPY test ./test
 
 EXPOSE 4000
 
-CMD ["npm", "run", "start:dev"]
+CMD ["sh", "-c", "npx prisma generate && npm run start:dev"]

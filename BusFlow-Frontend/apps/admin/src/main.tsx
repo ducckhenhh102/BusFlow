@@ -1,18 +1,23 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { BUSFLOW_UI_VERSION } from '@busflow/ui';
+import { BrowserRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { AuthProvider, ThemeProvider } from '@busflow/ui';
+import App from './App';
+import './index.css';
 
-function App() {
-  return (
-    <main>
-      <h1>BusFlow Admin Portal</h1>
-      <p>UI v{BUSFLOW_UI_VERSION}</p>
-    </main>
-  );
-}
+const queryClient = new QueryClient();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <App />
+    <ThemeProvider>
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <BrowserRouter>
+            <App />
+          </BrowserRouter>
+        </AuthProvider>
+      </QueryClientProvider>
+    </ThemeProvider>
   </React.StrictMode>,
 );
