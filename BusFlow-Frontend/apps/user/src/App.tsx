@@ -7,6 +7,7 @@ import { SearchPage } from './pages/SearchPage';
 import { TripSeatMapPage } from './pages/TripSeatMapPage';
 import { CancelReschedulePage } from './pages/CancelReschedulePage';
 import { ReviewTripPage } from './pages/ReviewTripPage';
+import { ChatbotWidget } from './components/ChatbotWidget';
 
 export function App() {
   return (
@@ -29,6 +30,7 @@ export function App() {
         <Route path="/cancel-reschedule" element={<CancelReschedulePage />} />
         <Route path="/reviews" element={<ReviewTripPage />} />
       </Routes>
+      <ChatbotWidget />
     </div>
   );
 }
