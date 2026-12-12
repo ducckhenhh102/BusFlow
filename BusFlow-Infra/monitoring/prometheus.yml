@@ -1,0 +1,22 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+rule_files:
+  - /etc/prometheus/rules/infra.rules.yml
+  - /etc/prometheus/rules/slo.rules.yml
+
+scrape_configs:
+  - job_name: busflow-api
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["api:4000"]
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
