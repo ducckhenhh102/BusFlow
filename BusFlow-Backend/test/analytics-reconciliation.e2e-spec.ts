@@ -13,6 +13,13 @@ describe('Phase 4 Task 2: Accounting Reconciliation & Operational KPIs', () => {
 
   let doiSoatDatVe: string;
   let tripMissingActualArrival: string;
+  let baseline: {
+    doanhThuVeThuan: number;
+    doanhThuHangKyGui: number;
+    doanhThuPhuThuPhat: number;
+    tongDoanhThuThuan: number;
+    khoanDoiSoat: { tongTienDoiSoat: number };
+  };
   const fromIso = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
   const toIso = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
   const expectedConfirmedMinusRefunds = 300000 - 100000;
@@ -34,6 +41,12 @@ describe('Phase 4 Task 2: Accounting Reconciliation & Operational KPIs', () => {
     };
     keToanToken = await login('ketoan');
     lanhDaoToken = await login('lanhdao');
+
+    const baseRes = await request(app.getHttpServer())
+      .get(`/api/v1/analytics/revenue?from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}`)
+      .set('Authorization', `Bearer ${keToanToken}`)
+      .expect(200);
+    baseline = baseRes.body;
 
     const route = await prisma.tuyenDuong.findUniqueOrThrow({ where: { maTuyenCode: 'HN-HP' } });
     const bus = await prisma.xe.findUniqueOrThrow({ where: { bienSo: '29B-400.04' } });
@@ -156,13 +169,13 @@ describe('Phase 4 Task 2: Accounting Reconciliation & Operational KPIs', () => {
       .set('Authorization', `Bearer ${keToanToken}`)
       .expect(200);
 
-    expect(res.body.doanhThuVeThuan).toBe(expectedConfirmedMinusRefunds);
-    expect(res.body.doanhThuHangKyGui).toBe(expectedCargoTotal);
-    expect(res.body.doanhThuPhuThuPhat).toBe(expectedSurchargeTotal);
-    expect(res.body.tongDoanhThuThuan).toBe(
+    expect(res.body.doanhThuVeThuan - baseline.doanhThuVeThuan).toBe(expectedConfirmedMinusRefunds);
+    expect(res.body.doanhThuHangKyGui - baseline.doanhThuHangKyGui).toBe(expectedCargoTotal);
+    expect(res.body.doanhThuPhuThuPhat - baseline.doanhThuPhuThuPhat).toBe(expectedSurchargeTotal);
+    expect(res.body.tongDoanhThuThuan - baseline.tongDoanhThuThuan).toBe(
       expectedConfirmedMinusRefunds + expectedCargoTotal + expectedSurchargeTotal,
     );
-    expect(res.body.khoanDoiSoat.tongTienDoiSoat).toBe(250000);
+    expect(res.body.khoanDoiSoat.tongTienDoiSoat - baseline.khoanDoiSoat.tongTienDoiSoat).toBe(250000);
   });
 
   it('resolves DOI_SOAT booking via direct refund (maYeuCau = null, loaiHoan = DOI_SOAT_DEN_MUON) and logs AuditLog', async () => {
