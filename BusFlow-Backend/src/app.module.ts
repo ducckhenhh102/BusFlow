@@ -18,6 +18,7 @@ import { AfterSalesModule } from './modules/afterSales/after-sales.module';
 import { CargoModule } from './modules/cargo/cargo.module';
 import { UsersModule } from './modules/users/users.module';
 import { PoliciesModule } from './modules/policies/policies.module';
+import { AnalyticsModule } from './modules/analytics/analytics.module';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { PoliciesModule } from './modules/policies/policies.module';
     CargoModule,
     UsersModule,
     PoliciesModule,
+    AnalyticsModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_FILTER, useClass: PrismaErrorFilter }],
