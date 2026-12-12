@@ -413,46 +413,74 @@ async function seed() {
     vehicleIds.set(v.bienSo, xe.maXe);
   }
 
-  // 5. Seed Sample Upcoming Trips if none exist
-  const existingTrips = await prisma.chuyenXe.count();
-  if (existingTrips === 0) {
-    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
-    tomorrow.setMinutes(0, 0, 0);
+  // 5. Seed Sample Upcoming Trips & Assignments idempotently (per-item deterministic IDs)
+  const SEED_TRIP_1_ID = '00000000-0000-4000-8000-000000000101';
+  const SEED_TRIP_2_ID = '00000000-0000-4000-8000-000000000102';
 
-    const trip1 = await prisma.chuyenXe.create({
-      data: {
-        maTuyen: routeIds.get('HN-HP')!,
-        maXe: vehicleIds.get('29B-100.01')!,
-        gioKhoiHanh: tomorrow,
-        gioDenDuKien: new Date(tomorrow.getTime() + 120 * 60000),
-        giaVeCoBan: 150000,
-        congDon: 'Cổng A1',
-        trangThai: TrangThaiChuyenXe.MO_BAN,
-      },
-    });
-    await prisma.phanCongChuyenXe.createMany({
-      data: [
-        { maChuyen: trip1.maChuyen, maNhanVien: staffByUsername.get('taixe2')!, nhiemVu: NhiemVuChuyen.TAI_XE_CHINH },
-        { maChuyen: trip1.maChuyen, maNhanVien: staffByUsername.get('phuxe1')!, nhiemVu: NhiemVuChuyen.PHU_XE },
+  const sampleTrips = [
+    {
+      maChuyen: SEED_TRIP_1_ID,
+      maTuyen: routeIds.get('HN-HP')!,
+      maXe: vehicleIds.get('29B-100.01')!,
+      gioKhoiHanh: new Date('2027-01-15T01:00:00.000Z'),
+      gioDenDuKien: new Date('2027-01-15T03:00:00.000Z'),
+      giaVeCoBan: 150000,
+      congDon: 'Cổng A1',
+      trangThai: TrangThaiChuyenXe.MO_BAN,
+      assignments: [
+        { maNhanVien: staffByUsername.get('taixe2')!, nhiemVu: NhiemVuChuyen.TAI_XE_CHINH },
+        { maNhanVien: staffByUsername.get('phuxe1')!, nhiemVu: NhiemVuChuyen.PHU_XE },
       ],
-    });
+    },
+    {
+      maChuyen: SEED_TRIP_2_ID,
+      maTuyen: routeIds.get('HN-VINH')!,
+      maXe: vehicleIds.get('29B-200.02')!,
+      gioKhoiHanh: new Date('2027-01-15T03:00:00.000Z'),
+      gioDenDuKien: new Date('2027-01-15T08:30:00.000Z'),
+      giaVeCoBan: 300000,
+      congDon: 'Cổng B2',
+      trangThai: TrangThaiChuyenXe.MO_BAN,
+      assignments: [
+        { maNhanVien: staffByUsername.get('taixe1')!, nhiemVu: NhiemVuChuyen.TAI_XE_CHINH },
+      ],
+    },
+  ];
 
-    const trip2Start = new Date(tomorrow.getTime() + 2 * 60 * 60 * 1000);
-    const trip2 = await prisma.chuyenXe.create({
-      data: {
-        maTuyen: routeIds.get('HN-VINH')!,
-        maXe: vehicleIds.get('29B-200.02')!,
-        gioKhoiHanh: trip2Start,
-        gioDenDuKien: new Date(trip2Start.getTime() + 330 * 60000),
-        giaVeCoBan: 300000,
-        congDon: 'Cổng B2',
-        trangThai: TrangThaiChuyenXe.MO_BAN,
-      },
-    });
-    await prisma.phanCongChuyenXe.create({
-      data: { maChuyen: trip2.maChuyen, maNhanVien: staffByUsername.get('taixe1')!, nhiemVu: NhiemVuChuyen.TAI_XE_CHINH },
-    });
-  }
+  await prisma.$transaction(async (tx) => {
+    for (const t of sampleTrips) {
+      await tx.chuyenXe.upsert({
+        where: { maChuyen: t.maChuyen },
+        update: {},
+        create: {
+          maChuyen: t.maChuyen,
+          maTuyen: t.maTuyen,
+          maXe: t.maXe,
+          gioKhoiHanh: t.gioKhoiHanh,
+          gioDenDuKien: t.gioDenDuKien,
+          giaVeCoBan: t.giaVeCoBan,
+          congDon: t.congDon,
+          trangThai: t.trangThai,
+        },
+      });
+      for (const a of t.assignments) {
+        await tx.phanCongChuyenXe.upsert({
+          where: {
+            maChuyen_maNhanVien: {
+              maChuyen: t.maChuyen,
+              maNhanVien: a.maNhanVien,
+            },
+          },
+          update: {},
+          create: {
+            maChuyen: t.maChuyen,
+            maNhanVien: a.maNhanVien,
+            nhiemVu: a.nhiemVu,
+          },
+        });
+      }
+    }
+  });
 
   console.log('Seed completed cleanly.');
 }

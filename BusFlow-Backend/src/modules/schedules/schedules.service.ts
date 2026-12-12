@@ -18,6 +18,7 @@ import {
   TrangThaiXe,
 } from '@prisma/client';
 import { PrismaService } from '../../config/db';
+import { getVietnamDateString, normalizeVietnamDateTime, parseDateOnlyUtc } from '../../lib/datetime';
 import { AuditService } from '../rbac/audit.service';
 import { RoutesService } from '../routes/routes.service';
 import {
@@ -77,7 +78,7 @@ export class SchedulesService {
         message: 'Phương tiện không ở trạng thái sẵn sàng hoặc đang bảo trì',
       });
     }
-    const tripDay = new Date(start.toISOString().slice(0, 10));
+    const tripDay = parseDateOnlyUtc(getVietnamDateString(start));
     if (xe.hanDangKiem < tripDay) {
       throw new ConflictException({
         code: 'VEHICLE_INSPECTION_EXPIRED',
@@ -127,9 +128,11 @@ export class SchedulesService {
       throw new BadRequestException('Giá vé cơ bản phải nằm trong khung giá [giaToiThieu, giaToiDa] của tuyến');
     }
 
-    const start = new Date(dto.gioKhoiHanh);
+    const start = normalizeVietnamDateTime(dto.gioKhoiHanh);
     const totalMinutes = stops[stops.length - 1].thoiGianDuKienPhut;
-    const end = dto.gioDenDuKien ? new Date(dto.gioDenDuKien) : new Date(start.getTime() + totalMinutes * 60000);
+    const end = dto.gioDenDuKien
+      ? normalizeVietnamDateTime(dto.gioDenDuKien)
+      : new Date(start.getTime() + totalMinutes * 60000);
     if (end <= start) {
       throw new BadRequestException('gioDenDuKien phải lớn hơn gioKhoiHanh');
     }
@@ -165,7 +168,7 @@ export class SchedulesService {
 
   async createRecurring(dto: CreateRecurringScheduleDto, actorId: string) {
     const created = [];
-    const base = new Date(dto.startDate);
+    const base = normalizeVietnamDateTime(dto.startDate);
     for (let offset = 0; offset < dto.repeatDays; offset += dto.intervalDays) {
       const start = new Date(base.getTime() + offset * 24 * 3600 * 1000);
       created.push(
@@ -218,7 +221,7 @@ export class SchedulesService {
           message: `Hạng bằng lái (${nv.hangBangLai ?? 'chưa có'}) không phù hợp loại xe ${chuyen.xe.loaiXe}`,
         });
       }
-      const tripDay = new Date(chuyen.gioKhoiHanh.toISOString().slice(0, 10));
+      const tripDay = parseDateOnlyUtc(getVietnamDateString(chuyen.gioKhoiHanh));
       if (!nv.ngayHetHanBang || nv.ngayHetHanBang < tripDay) {
         throw new ConflictException({
           code: 'DRIVER_LICENSE_EXPIRED',
@@ -257,6 +260,17 @@ export class SchedulesService {
   }
 
   async assignCrew(maChuyen: string, dto: AssignCrewDto, actorId: string) {
+    const seenIds = new Set<string>();
+    for (const item of dto.assignments) {
+      if (seenIds.has(item.maNhanVien)) {
+        throw new BadRequestException({
+          code: 'DUPLICATE_CREW_MEMBER',
+          message: 'Không được phân công trùng lặp cùng một nhân viên trên một chuyến',
+        });
+      }
+      seenIds.add(item.maNhanVien);
+    }
+
     return this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT ma_chuyen FROM chuyen_xe WHERE ma_chuyen = ${maChuyen}::uuid FOR UPDATE`;
       const trip = await tx.chuyenXe.findUnique({ where: { maChuyen } });

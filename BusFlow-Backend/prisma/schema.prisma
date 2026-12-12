@@ -443,6 +443,7 @@ model DatVe {
   lichSuDiems      LichSuDiemThuong[]
   thongBaos        ThongBao[]
 
+  @@unique([maDatVe, maChuyen])
   @@index([trangThai, thoiHanThanhToan])
   @@map("dat_ve")
 }
@@ -459,7 +460,7 @@ model ChiTietDatVe {
   thuTuLen    Int                   @map("thu_tu_len")
   thuTuXuong  Int                   @map("thu_tu_xuong")
 
-  datVe       DatVe                 @relation(fields: [maDatVe], references: [maDatVe])
+  datVe       DatVe                 @relation(fields: [maDatVe, maChuyen], references: [maDatVe, maChuyen])
   chuyen      ChuyenXe              @relation(fields: [maChuyen], references: [maChuyen])
   ghe         Ghe                   @relation(fields: [maGhe], references: [maGhe])
   tramLen     TramDung              @relation("ChiTietTramLen", fields: [maTramLen], references: [maTram])

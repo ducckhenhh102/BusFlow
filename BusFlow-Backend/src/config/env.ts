@@ -7,6 +7,7 @@ const envSchema = z.object({
   DATABASE_READ_URL: z.string().min(1).optional(),
   REDIS_URL: z.string().min(1),
   RABBITMQ_URL: z.string().min(1),
+  RABBITMQ_CONNECT_TIMEOUT_MS: z.coerce.number().int().min(100).max(60000).default(5000),
   MINIO_ENDPOINT: z.string().min(1),
   MINIO_PORT: z.coerce.number().int().min(1).max(65535).default(9000),
   MINIO_USE_SSL: z

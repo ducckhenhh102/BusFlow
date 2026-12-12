@@ -6,8 +6,8 @@ export const BUSFLOW_EXCHANGE = 'busflow.events';
 export const BUSFLOW_DLX = 'busflow.dlx';
 
 /**
- * Shared RabbitMQ AMQP connection and topic publisher with channel/connection lifecycle recovery
- * and shutdown-safe in-flight connection cancellation.
+ * Shared RabbitMQ AMQP connection and topic publisher with channel/connection lifecycle recovery,
+ * finite connect/handshake timeout, and shutdown-safe in-flight cancellation.
  */
 @Injectable()
 export class RabbitMqService implements OnModuleInit, OnModuleDestroy {
@@ -15,6 +15,7 @@ export class RabbitMqService implements OnModuleInit, OnModuleDestroy {
   private channel: amqp.ConfirmChannel | null = null;
   private connectingPromise: Promise<amqp.ConfirmChannel> | null = null;
   private isShuttingDown = false;
+  private cancelInFlightConnect: (() => void) | null = null;
 
   async onModuleInit(): Promise<void> {
     await this.ensureConnected();
@@ -26,6 +27,59 @@ export class RabbitMqService implements OnModuleInit, OnModuleDestroy {
       await resource.close();
     } catch {
       // ignore close errors during cleanup/shutdown
+    }
+  }
+
+  private async connectWithTimeout(url: string, timeoutMs: number): Promise<amqp.ChannelModel> {
+    if (this.isShuttingDown) {
+      throw new Error('RabbitMqService is shutting down');
+    }
+
+    let timer: NodeJS.Timeout | undefined;
+    let settled = false;
+
+    const rawConnect = amqp.connect(url, { timeout: timeoutMs });
+    // Ensure a late-resolving/late-rejecting socket after timeout or shutdown never leaks or triggers unhandledRejection
+    rawConnect.then(
+      (conn) => {
+        if (settled) {
+          void this.closeQuietly(conn);
+        }
+      },
+      () => undefined,
+    );
+
+    try {
+      return await new Promise<amqp.ChannelModel>((resolve, reject) => {
+        const fail = (reason: Error) => {
+          if (settled) return;
+          settled = true;
+          this.cancelInFlightConnect = null;
+          reject(reason);
+        };
+
+        this.cancelInFlightConnect = () => fail(new Error('RabbitMqService is shutting down'));
+
+        timer = setTimeout(() => {
+          fail(new Error(`RabbitMQ connection/handshake timed out after ${timeoutMs}ms`));
+        }, timeoutMs);
+
+        rawConnect.then(
+          (conn) => {
+            if (settled) {
+              void this.closeQuietly(conn);
+              return;
+            }
+            settled = true;
+            this.cancelInFlightConnect = null;
+            resolve(conn);
+          },
+          (err) => fail(err instanceof Error ? err : new Error(String(err))),
+        );
+      });
+    } finally {
+      if (timer) clearTimeout(timer);
+      this.cancelInFlightConnect = null;
     }
   }
 
@@ -46,7 +100,7 @@ export class RabbitMqService implements OnModuleInit, OnModuleDestroy {
       try {
         const env = loadEnv();
         if (!this.connection) {
-          localConn = await amqp.connect(env.RABBITMQ_URL);
+          localConn = await this.connectWithTimeout(env.RABBITMQ_URL, env.RABBITMQ_CONNECT_TIMEOUT_MS);
           if (this.isShuttingDown) {
             await this.closeQuietly(localConn);
             throw new Error('RabbitMqService is shutting down');
@@ -149,8 +203,18 @@ export class RabbitMqService implements OnModuleInit, OnModuleDestroy {
 
   async onModuleDestroy(): Promise<void> {
     this.isShuttingDown = true;
+    this.cancelInFlightConnect?.();
     if (this.connectingPromise) {
-      await this.connectingPromise.catch(() => undefined);
+      const timeoutMs = loadEnv().RABBITMQ_CONNECT_TIMEOUT_MS;
+      let timer: NodeJS.Timeout | undefined;
+      await Promise.race([
+        this.connectingPromise.catch(() => undefined),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, Math.min(timeoutMs, 1000));
+        }),
+      ]).finally(() => {
+        if (timer) clearTimeout(timer);
+      });
     }
     const ch = this.channel;
     const conn = this.connection;
