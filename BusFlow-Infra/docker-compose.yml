@@ -1,0 +1,193 @@
+name: busflow
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-busflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-busflow}
+      POSTGRES_DB: ${POSTGRES_DB:-busflow}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-busflow} -d ${POSTGRES_DB:-busflow}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-busflow}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:-busflow}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - miniodata:/data
+    networks:
+      - backend
+
+  createbuckets:
+    image: bitnamilegacy/minio-client:latest
+    depends_on:
+      - minio
+    networks:
+      - backend
+    environment:
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        i=0
+        until mc alias set local http://minio:9000 "$$MINIO_ACCESS_KEY" "$$MINIO_SECRET_KEY"; do
+          i=$$((i + 1))
+          if [ "$$i" -ge 30 ]; then
+            echo "ERROR: MinIO did not become ready in time" >&2
+            exit 1
+          fi
+          sleep 1
+        done
+        mc mb --ignore-existing local/busflow
+        mc mb --ignore-existing local/busflow-backups
+        mc anonymous set download local/busflow
+        mc ls local/busflow >/dev/null
+        mc ls local/busflow-backups >/dev/null
+
+  api:
+    build:
+      context: ../BusFlow-Backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "4000:4000"
+    volumes:
+      - ../BusFlow-Backend/src:/app/src
+      - ../BusFlow-Backend/test:/app/test
+      - ../BusFlow-Backend/prisma:/app/prisma
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      createbuckets:
+        condition: service_completed_successfully
+    networks:
+      - frontend
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  frontend-user:
+    build:
+      context: ../BusFlow-Frontend
+      dockerfile: apps/user/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "8080:80"
+    networks:
+      - frontend
+      - backend
+
+  frontend-admin:
+    build:
+      context: ../BusFlow-Frontend
+      dockerfile: apps/admin/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "8081:80"
+    networks:
+      - frontend
+      - backend
+
+  landing:
+    build:
+      context: ../BusFlow-Frontend
+      dockerfile: apps/landing/Dockerfile
+    restart: unless-stopped
+    environment:
+      LANDING_API_URL: http://api:4000
+    depends_on:
+      - api
+    ports:
+      - "3000:3000"
+    networks:
+      - frontend
+      - backend
+
+  gateway:
+    image: nginx:alpine
+    restart: unless-stopped
+    depends_on:
+      - api
+      - frontend-user
+      - frontend-admin
+      - landing
+      - minio
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/gateway.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - frontend
+      - backend
+
+networks:
+  frontend:
+  backend:
+
+volumes:
+  pgdata:
+  miniodata:

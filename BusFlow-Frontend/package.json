@@ -1,0 +1,15 @@
+{
+  "name": "busflow-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:user": "npm run dev -w @busflow/user",
+    "dev:admin": "npm run dev -w @busflow/admin",
+    "dev:landing": "npm run dev -w @busflow/landing",
+    "build": "npm run build -w @busflow/user && npm run build -w @busflow/admin && npm run build -w @busflow/landing"
+  }
+}
