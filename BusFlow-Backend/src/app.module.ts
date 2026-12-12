@@ -12,6 +12,7 @@ import { SchedulesModule } from './modules/schedules/schedules.module';
 import { BookingModule } from './modules/booking/booking.module';
 import { TicketsModule } from './modules/tickets/tickets.module';
 import { PaymentsModule } from './modules/payments/payments.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { PaymentsModule } from './modules/payments/payments.module';
     BookingModule,
     TicketsModule,
     PaymentsModule,
+    NotificationsModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_FILTER, useClass: PrismaErrorFilter }],
