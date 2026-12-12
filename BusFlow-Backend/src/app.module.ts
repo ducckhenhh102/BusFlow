@@ -16,6 +16,10 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { BoardingModule } from './modules/boarding/boarding.module';
 import { AfterSalesModule } from './modules/afterSales/after-sales.module';
 import { CargoModule } from './modules/cargo/cargo.module';
+import { UsersModule } from './modules/users/users.module';
+import { PoliciesModule } from './modules/policies/policies.module';
+import { AnalyticsModule } from './modules/analytics/analytics.module';
+import { ChatbotModule } from './modules/chatbot/chatbot.module';
 
 @Module({
   imports: [
@@ -33,6 +37,10 @@ import { CargoModule } from './modules/cargo/cargo.module';
     BoardingModule,
     AfterSalesModule,
     CargoModule,
+    UsersModule,
+    PoliciesModule,
+    AnalyticsModule,
+    ChatbotModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_FILTER, useClass: PrismaErrorFilter }],

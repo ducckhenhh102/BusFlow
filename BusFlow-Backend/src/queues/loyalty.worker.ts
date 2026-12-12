@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { HangThanhVien, LoaiBienDongDiem, Prisma } from '@prisma/client';
 import { PrismaService } from '../config/db';
 import { RabbitMqService } from '../config/rabbitmq';
@@ -20,13 +20,28 @@ function resolveTier(points: number): HangThanhVien {
 }
 
 @Injectable()
-export class LoyaltyWorker implements OnModuleInit {
+export class LoyaltyWorker implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(LoyaltyWorker.name);
+  private consumerTag: string | null = null;
+  private isShuttingDown = false;
 
   constructor(
     private readonly rabbitMq: RabbitMqService,
     private readonly prisma: PrismaService,
   ) {}
+
+  async onModuleDestroy() {
+    this.isShuttingDown = true;
+    if (this.consumerTag) {
+      try {
+        const ch = await this.rabbitMq.getChannel();
+        if (ch) await ch.cancel(this.consumerTag);
+      } catch {
+        // Channel may already be closing
+      }
+      this.consumerTag = null;
+    }
+  }
 
   async onModuleInit() {
     try {
@@ -43,8 +58,8 @@ export class LoyaltyWorker implements OnModuleInit {
       });
       await ch.bindQueue(queueName, 'busflow.events', 'booking.confirmed');
       await ch.bindQueue(queueName, 'busflow.events', 'ticket.cancelled');
-      await ch.consume(queueName, async (msg) => {
-        if (!msg) return;
+      const consumed = await ch.consume(queueName, async (msg) => {
+        if (!msg || this.isShuttingDown) return;
         try {
           const routingKey = msg.fields.routingKey;
           const payload = JSON.parse(msg.content.toString());
@@ -53,12 +68,23 @@ export class LoyaltyWorker implements OnModuleInit {
           } else {
             await this.handleBookingConfirmed(payload as BookingConfirmedEvent);
           }
-          ch.ack(msg);
+          try {
+            ch.ack(msg);
+          } catch {
+            // Channel may be closing during graceful shutdown
+          }
         } catch (err) {
-          this.logger.warn(`Failed processing loyalty event: ${(err as Error).message}`);
-          ch.nack(msg, false, false);
+          if (!this.isShuttingDown) {
+            this.logger.warn(`Failed processing loyalty event: ${(err as Error).message}`);
+          }
+          try {
+            ch.nack(msg, false, false);
+          } catch {
+            // Channel may be closing during graceful shutdown
+          }
         }
       });
+      this.consumerTag = consumed.consumerTag;
     } catch (err) {
       this.logger.warn(`LoyaltyWorker init skipped: ${(err as Error).message}`);
     }
