@@ -1,0 +1,103 @@
+import { Type } from 'class-transformer';
+import {
+  ArrayMinSize,
+  IsArray,
+  IsDateString,
+  IsEnum,
+  IsInt,
+  IsNumber,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Max,
+  Min,
+  MinLength,
+  ValidateNested,
+} from 'class-validator';
+import { NhiemVuChuyen, TrangThaiChuyenXe } from '@prisma/client';
+
+export class CreateScheduleDto {
+  @IsUUID()
+  maTuyen: string;
+
+  @IsUUID()
+  maXe: string;
+
+  @IsDateString()
+  gioKhoiHanh: string;
+
+  @IsOptional()
+  @IsDateString()
+  gioDenDuKien?: string;
+
+  @IsNumber()
+  @Min(1000)
+  giaVeCoBan: number;
+
+  @IsOptional()
+  @IsString()
+  congDon?: string;
+
+  @IsOptional()
+  @IsEnum(TrangThaiChuyenXe)
+  trangThai?: TrangThaiChuyenXe;
+}
+
+export class CreateRecurringScheduleDto {
+  @IsUUID()
+  maTuyen: string;
+
+  @IsUUID()
+  maXe: string;
+
+  @IsDateString()
+  startDate: string;
+
+  @IsInt()
+  @Min(1)
+  @Max(30)
+  repeatDays: number;
+
+  @IsInt()
+  @Min(1)
+  @Max(7)
+  intervalDays: number;
+
+  @IsNumber()
+  @Min(1000)
+  giaVeCoBan: number;
+
+  @IsOptional()
+  @IsString()
+  congDon?: string;
+}
+
+export class UpdateScheduleStatusDto {
+  @IsEnum(TrangThaiChuyenXe)
+  trangThai: TrangThaiChuyenXe;
+}
+
+export class AssignmentItemDto {
+  @IsUUID()
+  maNhanVien: string;
+
+  @IsEnum(NhiemVuChuyen)
+  nhiemVu: NhiemVuChuyen;
+}
+
+export class AssignCrewDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => AssignmentItemDto)
+  assignments: AssignmentItemDto[];
+}
+
+export class SwapVehicleDto {
+  @IsUUID()
+  maXeMoi: string;
+
+  @IsString()
+  @MinLength(3)
+  lyDo: string;
+}

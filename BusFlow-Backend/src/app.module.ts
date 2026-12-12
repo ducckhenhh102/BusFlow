@@ -7,9 +7,10 @@ import { AuthModule } from './modules/auth/auth.module';
 import { RbacModule } from './modules/rbac/rbac.module';
 import { RoutesModule } from './modules/routes/routes.module';
 import { FleetModule } from './modules/fleet/fleet.module';
+import { SchedulesModule } from './modules/schedules/schedules.module';
 
 @Module({
-  imports: [AppConfigModule, RbacModule, AuthModule, RoutesModule, FleetModule],
+  imports: [AppConfigModule, RbacModule, AuthModule, RoutesModule, FleetModule, SchedulesModule],
   controllers: [HealthController],
   providers: [{ provide: APP_FILTER, useClass: PrismaErrorFilter }],
 })
