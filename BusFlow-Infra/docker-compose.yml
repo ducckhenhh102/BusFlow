@@ -79,13 +79,21 @@ services:
       - /bin/sh
       - -c
       - |
+        set -e
+        i=0
         until mc alias set local http://minio:9000 "$$MINIO_ACCESS_KEY" "$$MINIO_SECRET_KEY"; do
+          i=$$((i + 1))
+          if [ "$$i" -ge 30 ]; then
+            echo "ERROR: MinIO did not become ready in time" >&2
+            exit 1
+          fi
           sleep 1
         done
         mc mb --ignore-existing local/busflow
         mc mb --ignore-existing local/busflow-backups
         mc anonymous set download local/busflow
-        exit 0
+        mc ls local/busflow >/dev/null
+        mc ls local/busflow-backups >/dev/null
 
   api:
     build:

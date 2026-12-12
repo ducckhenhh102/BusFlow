@@ -2,13 +2,13 @@ import { z } from 'zod';
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().positive().default(4000),
+  PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   DATABASE_URL: z.string().min(1),
   DATABASE_READ_URL: z.string().min(1).optional(),
   REDIS_URL: z.string().min(1),
   RABBITMQ_URL: z.string().min(1),
   MINIO_ENDPOINT: z.string().min(1),
-  MINIO_PORT: z.coerce.number().int().positive().default(9000),
+  MINIO_PORT: z.coerce.number().int().min(1).max(65535).default(9000),
   MINIO_USE_SSL: z
     .string()
     .optional()
