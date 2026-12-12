@@ -1,30 +1,34 @@
-import { Injectable, OnModuleDestroy } from '@nestjs/common';
-import { Pool } from 'pg';
+import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { PrismaClient } from '@prisma/client';
 import { loadEnv } from './env';
 
 /**
- * Primary PostgreSQL connection service (expanded to PrismaClient in Task 2 once models exist).
+ * Primary PostgreSQL connection used for all transactional reads and writes.
  */
 @Injectable()
-export class PrismaService implements OnModuleDestroy {
-  private readonly pool: Pool;
-
+export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   constructor() {
     const env = loadEnv();
-    this.pool = new Pool({ connectionString: env.DATABASE_URL });
+    super({
+      datasources: { db: { url: env.DATABASE_URL } },
+    });
+  }
+
+  async onModuleInit(): Promise<void> {
+    await this.$connect();
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    await this.$disconnect();
   }
 
   async ping(): Promise<boolean> {
     try {
-      await this.pool.query('SELECT 1');
+      await this.$queryRaw`SELECT 1`;
       return true;
     } catch {
       return false;
     }
-  }
-
-  async onModuleDestroy(): Promise<void> {
-    await this.pool.end();
   }
 }
 
@@ -33,15 +37,19 @@ export class PrismaService implements OnModuleDestroy {
  * Falls back to DATABASE_URL when DATABASE_READ_URL is not separately configured.
  */
 @Injectable()
-export class PrismaReadService implements OnModuleDestroy {
-  private readonly pool: Pool;
-
+export class PrismaReadService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   constructor() {
     const env = loadEnv();
-    this.pool = new Pool({ connectionString: env.DATABASE_READ_URL });
+    super({
+      datasources: { db: { url: env.DATABASE_READ_URL } },
+    });
+  }
+
+  async onModuleInit(): Promise<void> {
+    await this.$connect();
   }
 
   async onModuleDestroy(): Promise<void> {
-    await this.pool.end();
+    await this.$disconnect();
   }
 }
