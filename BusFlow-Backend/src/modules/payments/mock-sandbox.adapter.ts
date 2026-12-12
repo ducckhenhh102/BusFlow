@@ -10,6 +10,12 @@ import {
 
 @Injectable()
 export class MockSandboxPaymentAdapter implements PaymentGatewayAdapter {
+  private nextRefundStatus: 'THANH_CONG' | 'CHO_HOAN' | 'LOI' | null = null;
+
+  setNextRefundResult(status: 'THANH_CONG' | 'CHO_HOAN' | 'LOI' | null) {
+    this.nextRefundStatus = status;
+  }
+
   private getSecret(): string {
     return process.env.PAYMENT_WEBHOOK_SECRET || 'busflow-sandbox-webhook-secret-2026';
   }
@@ -35,9 +41,11 @@ export class MockSandboxPaymentAdapter implements PaymentGatewayAdapter {
   }
 
   async requestRefund(input: RefundInput): Promise<RefundResult> {
+    const status = this.nextRefundStatus ?? 'THANH_CONG';
+    this.nextRefundStatus = null;
     return {
       maGiaoDichHoan: `RF-${input.maGiaoDich.slice(0, 12)}-${Date.now()}`,
-      status: 'THANH_CONG',
+      status,
     };
   }
 }
