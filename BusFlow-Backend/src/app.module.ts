@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
+import { ScheduleModule } from '@nestjs/schedule';
 import { AppConfigModule } from './config/config.module';
 import { HealthController } from './health.controller';
 import { PrismaErrorFilter } from './middleware/error.filter';
@@ -8,9 +9,19 @@ import { RbacModule } from './modules/rbac/rbac.module';
 import { RoutesModule } from './modules/routes/routes.module';
 import { FleetModule } from './modules/fleet/fleet.module';
 import { SchedulesModule } from './modules/schedules/schedules.module';
+import { BookingModule } from './modules/booking/booking.module';
 
 @Module({
-  imports: [AppConfigModule, RbacModule, AuthModule, RoutesModule, FleetModule, SchedulesModule],
+  imports: [
+    ScheduleModule.forRoot(),
+    AppConfigModule,
+    RbacModule,
+    AuthModule,
+    RoutesModule,
+    FleetModule,
+    SchedulesModule,
+    BookingModule,
+  ],
   controllers: [HealthController],
   providers: [{ provide: APP_FILTER, useClass: PrismaErrorFilter }],
 })
