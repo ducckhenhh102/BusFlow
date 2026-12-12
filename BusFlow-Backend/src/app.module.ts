@@ -10,6 +10,8 @@ import { RoutesModule } from './modules/routes/routes.module';
 import { FleetModule } from './modules/fleet/fleet.module';
 import { SchedulesModule } from './modules/schedules/schedules.module';
 import { BookingModule } from './modules/booking/booking.module';
+import { TicketsModule } from './modules/tickets/tickets.module';
+import { PaymentsModule } from './modules/payments/payments.module';
 
 @Module({
   imports: [
@@ -21,6 +23,8 @@ import { BookingModule } from './modules/booking/booking.module';
     FleetModule,
     SchedulesModule,
     BookingModule,
+    TicketsModule,
+    PaymentsModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_FILTER, useClass: PrismaErrorFilter }],
