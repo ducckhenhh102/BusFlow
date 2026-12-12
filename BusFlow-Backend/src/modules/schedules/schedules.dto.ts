@@ -87,6 +87,11 @@ export class AssignmentItemDto {
 }
 
 export class AssignCrewDto {
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  expectedVersion?: number;
+
   @IsArray()
   @ArrayMinSize(1)
   @ValidateNested({ each: true })

@@ -21,6 +21,7 @@ interface ScheduleRow {
   gioKhoiHanh: string;
   giaVeCoBan: string;
   trangThai: string;
+  crewVersion?: number;
   tuyen?: { maTuyenCode: string; benDi: string; benDen: string };
   xe?: { maXe: string; bienSo: string };
   phanCongs?: CrewMemberRow[];
@@ -36,9 +37,11 @@ export default function SchedulesPage() {
   const qc = useQueryClient();
   const [errorMsg, setErrorMsg] = useState('');
   const [crewError, setCrewError] = useState('');
+  const [hasVersionConflict, setHasVersionConflict] = useState(false);
   const [openCreate, setOpenCreate] = useState(false);
   const [swapTripId, setSwapTripId] = useState<string | null>(null);
   const [crewTripId, setCrewTripId] = useState<string | null>(null);
+  const [modalCrewVersion, setModalCrewVersion] = useState<number | undefined>(undefined);
   const [crewDraft, setCrewDraft] = useState<CrewDraftItem[]>([]);
   const [createForm, setCreateForm] = useState({ maTuyen: '', maXe: '', gioKhoiHanh: '', giaVeCoBan: 150000 });
   const [swapForm, setSwapForm] = useState({ maXeMoi: '', lyDo: '' });
@@ -84,21 +87,35 @@ export default function SchedulesPage() {
   });
 
   const crewMutation = useMutation({
-    mutationFn: async (assignments: { maNhanVien: string; nhiemVu: string }[]) =>
-      apiClient.post(`/api/v1/schedules/${crewTripId}/assignments`, { assignments }),
+    mutationFn: async (assignments: { maNhanVien: string; nhiemVu: string }[]) => {
+      const payload =
+        modalCrewVersion !== undefined
+          ? { expectedVersion: modalCrewVersion, assignments }
+          : { assignments };
+      return apiClient.post(`/api/v1/schedules/${crewTripId}/assignments`, payload);
+    },
     onSuccess: () => {
       setErrorMsg('');
       setCrewError('');
+      setHasVersionConflict(false);
       qc.invalidateQueries({ queryKey: ['schedules'] });
       setCrewTripId(null);
+      setModalCrewVersion(undefined);
       setCrewForm({ maNhanVien: '', nhiemVu: 'TAI_XE_CHINH' });
     },
-    onError: (err: any) => setCrewError(err?.response?.data?.message || 'Không thể phân công kíp lái'),
+    onError: (err: any) => {
+      const data = err?.response?.data;
+      if (err?.response?.status === 409 && data?.code === 'CREW_VERSION_CONFLICT') {
+        setHasVersionConflict(true);
+        setCrewError(data?.message || 'Danh sách kíp lái đã được cập nhật bởi người khác. Vui lòng tải lại.');
+        return;
+      }
+      setCrewError(data?.message || 'Không thể phân công kíp lái');
+    },
   });
 
-  const openCrewModal = (trip: ScheduleRow) => {
-    setCrewError('');
-    setCrewTripId(trip.maChuyen);
+  const applyTripSnapshotToModal = (trip: ScheduleRow) => {
+    setModalCrewVersion(trip.crewVersion);
     setCrewDraft(
       (trip.phanCongs ?? []).map((p) => ({
         maNhanVien: p.maNhanVien || p.nhanVien?.maNhanVien || '',
@@ -106,7 +123,27 @@ export default function SchedulesPage() {
         nhiemVu: p.nhiemVu,
       })),
     );
+  };
+
+  const openCrewModal = (trip: ScheduleRow) => {
+    setCrewError('');
+    setHasVersionConflict(false);
+    setCrewTripId(trip.maChuyen);
+    applyTripSnapshotToModal(trip);
     setCrewForm({ maNhanVien: '', nhiemVu: 'TAI_XE_CHINH' });
+  };
+
+  const reloadLatestCrew = async () => {
+    if (!crewTripId) return;
+    const res = await apiClient.get('/api/v1/schedules');
+    const latestTrips: ScheduleRow[] = res.data ?? [];
+    qc.setQueryData(['schedules'], latestTrips);
+    const updated = latestTrips.find((t) => t.maChuyen === crewTripId);
+    if (updated) {
+      applyTripSnapshotToModal(updated);
+      setCrewError('');
+      setHasVersionConflict(false);
+    }
   };
 
   const addDraftMember = () => {
@@ -123,7 +160,7 @@ export default function SchedulesPage() {
 
   const submitCrew = () => {
     const pendingId = crewForm.maNhanVien.trim();
-    let finalList = [...crewDraft];
+    const finalList = [...crewDraft];
     if (pendingId) {
       if (finalList.some((m) => m.maNhanVien === pendingId)) {
         setCrewError('Nhân viên đã có trong danh sách phân công của chuyến này');
@@ -188,7 +225,16 @@ export default function SchedulesPage() {
 
       <Modal open={Boolean(crewTripId)} title="Phân công kíp lái" onClose={() => setCrewTripId(null)}>
         <div className="space-y-3">
-          {crewError && <div className="p-2 rounded bg-red-50 border border-red-200 text-xs text-red-700">{crewError}</div>}
+          {crewError && (
+            <div className="p-2 rounded bg-red-50 border border-red-200 text-xs text-red-700 space-y-2">
+              <p>{crewError}</p>
+              {hasVersionConflict && (
+                <Button type="button" variant="secondary" onClick={reloadLatestCrew}>
+                  Tải lại danh sách mới nhất
+                </Button>
+              )}
+            </div>
+          )}
           {crewDraft.length > 0 && (
             <div className="space-y-1.5 border rounded p-2 bg-slate-50">
               <div className="text-xs font-semibold text-slate-600">Kíp lái hiện tại</div>

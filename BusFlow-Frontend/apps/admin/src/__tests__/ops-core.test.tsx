@@ -130,4 +130,66 @@ describe('Admin Ops Core UI', () => {
       ],
     });
   });
+
+  it('QA-014: shows CREW_VERSION_CONFLICT, reloads latest snapshot without auto-overwriting, and saves on updated version', async () => {
+    const initialTrip = {
+      maChuyen: 't-occ',
+      trangThai: 'MO_BAN',
+      crewVersion: 1,
+      gioKhoiHanh: '2027-01-02T01:00:00.000Z',
+      giaVeCoBan: 150000,
+      phanCongs: [{ maNhanVien: 'emp-a', nhiemVu: 'TAI_XE_CHINH', nhanVien: { maNhanVien: 'emp-a', hoTen: 'Tai xe A' } }],
+    };
+    const latestTrip = {
+      ...initialTrip,
+      crewVersion: 2,
+      phanCongs: [
+        ...initialTrip.phanCongs,
+        { maNhanVien: 'emp-b', nhiemVu: 'PHU_XE', nhanVien: { maNhanVien: 'emp-b', hoTen: 'Phu xe B' } },
+      ],
+    };
+
+    let getCount = 0;
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+      if (url !== '/api/v1/schedules') return { data: [] };
+      getCount++;
+      return { data: [getCount === 1 ? initialTrip : latestTrip] };
+    });
+
+    const postSpy = vi
+      .spyOn(apiClient, 'post')
+      .mockRejectedValueOnce({
+        response: {
+          status: 409,
+          data: {
+            code: 'CREW_VERSION_CONFLICT',
+            message: 'Danh sách kíp lái đã được cập nhật bởi người khác. Vui lòng tải lại.',
+          },
+        },
+      })
+      .mockResolvedValueOnce({ data: {} });
+
+    renderWithAuth(<SchedulesPage />, { maNguoiDung: 'u3', tenDangNhap: 'dieuhanh', vaiTro: 'DIEU_HANH', chucVu: 'DIEU_HANH', hoTen: 'Ops' }, '/schedules');
+    fireEvent.click(await screen.findByRole('button', { name: /^Phân công$/i }));
+    fireEvent.change(screen.getByPlaceholderText(/UUID/), { target: { value: 'emp-c' } });
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận phân công/i }));
+
+    expect(await screen.findByText(/đã được cập nhật bởi người khác/i)).toBeInTheDocument();
+    expect(postSpy).toHaveBeenCalledTimes(1);
+
+    // Reload latest snapshot (v2: emp-a + emp-b), then submit with emp-c -> sends expectedVersion=2 with emp-a, emp-b, emp-c
+    fireEvent.click(screen.getByRole('button', { name: /Tải lại danh sách mới nhất/i }));
+    expect(await screen.findByText('Phu xe B')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận phân công/i }));
+
+    await waitFor(() => expect(postSpy).toHaveBeenCalledTimes(2));
+    expect(postSpy).toHaveBeenLastCalledWith('/api/v1/schedules/t-occ/assignments', {
+      expectedVersion: 2,
+      assignments: [
+        { maNhanVien: 'emp-a', nhiemVu: 'TAI_XE_CHINH' },
+        { maNhanVien: 'emp-b', nhiemVu: 'PHU_XE' },
+        { maNhanVien: 'emp-c', nhiemVu: 'TAI_XE_CHINH' },
+      ],
+    });
+  });
 });

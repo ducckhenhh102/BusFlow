@@ -196,11 +196,12 @@ describe('QA-012 Crew, QA-013 Vietnam Timezone & QA-010 Seed Idempotency', () =>
       .expect(201);
     expect(abc.body).toHaveLength(3);
 
-    // Remove B -> A + C
+    // Remove B explicitly with latest expectedVersion=3 -> A + C
     const ac = await request(app.getHttpServer())
       .post(`/api/v1/schedules/${t.body.maChuyen}/assignments`)
       .set('Authorization', `Bearer ${dieuHanhToken}`)
       .send({
+        expectedVersion: 3,
         assignments: [
           { maNhanVien: driverDId, nhiemVu: 'TAI_XE_CHINH' },
           { maNhanVien: driverEId, nhiemVu: 'TAI_XE_PHU' },

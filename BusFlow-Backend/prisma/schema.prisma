@@ -389,6 +389,7 @@ model ChuyenXe {
   giaVeCoBan     Decimal            @map("gia_ve_co_ban") @db.Decimal(12, 2)
   congDon        String?            @map("cong_don") @db.VarChar(64)
   trangThai      TrangThaiChuyenXe  @default(NHAP) @map("trang_thai")
+  crewVersion    Int                @default(0) @map("crew_version")
 
   tuyen          TuyenDuong         @relation(fields: [maTuyen], references: [maTuyen])
   xe             Xe                 @relation(fields: [maXe], references: [maXe])

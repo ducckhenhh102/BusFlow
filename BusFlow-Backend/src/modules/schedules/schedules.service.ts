@@ -273,14 +273,38 @@ export class SchedulesService {
 
     return this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT ma_chuyen FROM chuyen_xe WHERE ma_chuyen = ${maChuyen}::uuid FOR UPDATE`;
-      const trip = await tx.chuyenXe.findUnique({ where: { maChuyen } });
+      const trip = await tx.chuyenXe.findUnique({
+        where: { maChuyen },
+        include: { phanCongs: true },
+      });
       if (!trip) throw new NotFoundException('Không tìm thấy chuyến xe');
       if (trip.trangThai === TrangThaiChuyenXe.HOAN_THANH || trip.trangThai === TrangThaiChuyenXe.DA_HUY) {
         throw new ConflictException({ code: 'TRIP_CLOSED', message: 'Không thể phân công kíp lái cho chuyến đã hoàn thành hoặc đã hủy' });
       }
+
+      if (dto.expectedVersion !== undefined && trip.crewVersion !== dto.expectedVersion) {
+        throw new ConflictException({
+          code: 'CREW_VERSION_CONFLICT',
+          message: 'Danh sách kíp lái đã được cập nhật bởi người khác. Vui lòng tải lại.',
+        });
+      }
+
+      // When expectedVersion is provided, perform exact versioned replacement (allowing explicit deletions).
+      // When omitted by versionless callers, merge safely with existing crew to prevent silent lost updates.
+      const finalAssignments =
+        dto.expectedVersion !== undefined
+          ? dto.assignments
+          : (() => {
+              const merged = new Map(trip.phanCongs.map((p) => [p.maNhanVien, p.nhiemVu]));
+              for (const item of dto.assignments) {
+                merged.set(item.maNhanVien, item.nhiemVu);
+              }
+              return Array.from(merged.entries()).map(([maNhanVien, nhiemVu]) => ({ maNhanVien, nhiemVu }));
+            })();
+
       if (
         (trip.trangThai === TrangThaiChuyenXe.SAN_SANG || trip.trangThai === TrangThaiChuyenXe.DANG_CHAY) &&
-        !dto.assignments.some((a) => a.nhiemVu === NhiemVuChuyen.TAI_XE_CHINH)
+        !finalAssignments.some((a) => a.nhiemVu === NhiemVuChuyen.TAI_XE_CHINH)
       ) {
         throw new ConflictException({
           code: 'MISSING_MAIN_DRIVER',
@@ -288,21 +312,25 @@ export class SchedulesService {
         });
       }
 
-      const sortedStaffIds = [...new Set(dto.assignments.map((a) => a.maNhanVien))].sort();
+      const sortedStaffIds = [...new Set(finalAssignments.map((a) => a.maNhanVien))].sort();
       for (const staffId of sortedStaffIds) {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${staffId}))`;
       }
-      for (const item of dto.assignments) {
+      for (const item of finalAssignments) {
         await this.assertCrewEligible(maChuyen, item.maNhanVien, item.nhiemVu, tx);
       }
 
       await tx.phanCongChuyenXe.deleteMany({ where: { maChuyen } });
       await tx.phanCongChuyenXe.createMany({
-        data: dto.assignments.map((a) => ({
+        data: finalAssignments.map((a) => ({
           maChuyen,
           maNhanVien: a.maNhanVien,
           nhiemVu: a.nhiemVu,
         })),
+      });
+      await tx.chuyenXe.update({
+        where: { maChuyen },
+        data: { crewVersion: { increment: 1 } },
       });
       await tx.nhatKyKiemToan.create({
         data: {
@@ -310,7 +338,7 @@ export class SchedulesService {
           hanhDong: 'ASSIGN_CREW',
           doiTuong: 'ChuyenXe',
           maDoiTuong: maChuyen,
-          duLieuMoi: dto.assignments as unknown as Prisma.InputJsonValue,
+          duLieuMoi: finalAssignments as unknown as Prisma.InputJsonValue,
         },
       });
       return tx.phanCongChuyenXe.findMany({
