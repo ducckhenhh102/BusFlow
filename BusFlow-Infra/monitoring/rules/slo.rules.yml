@@ -1,0 +1,20 @@
+groups:
+  - name: busflow-slo
+    rules:
+      - alert: BusFlowApiP95LatencyBreach
+        expr: histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le)) > 2
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "BusFlow API p95 latency exceeds 2s SLO"
+          description: "95th percentile HTTP latency has exceeded 2.0 seconds for 2 consecutive minutes."
+
+      - alert: BusFlowApi5xxErrorRateHigh
+        expr: (sum(rate(http_requests_total{status_code=~"5.."}[5m])) / clamp_min(sum(rate(http_requests_total[5m])), 1)) > 0.01
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "BusFlow API 5xx error rate exceeds 1%"
+          description: "HTTP 5xx error ratio has exceeded 1% over the last 5 minutes."

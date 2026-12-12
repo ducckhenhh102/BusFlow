@@ -1,0 +1,75 @@
+name: Docker Publish Frontend
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "BusFlow-Frontend/**"
+      - ".github/workflows/docker-publish-frontend.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "BusFlow-Frontend/**"
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  test-frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install workspace dependencies & run tests
+        working-directory: BusFlow-Frontend
+        run: |
+          npm install --no-audit --no-fund
+          npm run build -w @busflow/admin
+          npm test -w @busflow/admin
+          npm run build -w @busflow/user
+          npm test -w @busflow/user
+          npm run build -w @busflow/landing
+
+  build-and-publish:
+    needs: test-frontend
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - app: user
+            image: busflow-frontend-user
+            dockerfile: BusFlow-Frontend/apps/user/Dockerfile
+          - app: admin
+            image: busflow-frontend-admin
+            dockerfile: BusFlow-Frontend/apps/admin/Dockerfile
+          - app: landing
+            image: busflow-landing
+            dockerfile: BusFlow-Frontend/apps/landing/Dockerfile
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Login to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Build and push ${{ matrix.image }}
+        uses: docker/build-push-action@v6
+        with:
+          context: ./BusFlow-Frontend
+          file: ./${{ matrix.dockerfile }}
+          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:latest
+            ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:${{ github.sha }}

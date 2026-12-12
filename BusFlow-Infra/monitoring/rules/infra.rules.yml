@@ -1,0 +1,29 @@
+groups:
+  - name: busflow-infra
+    rules:
+      - alert: BusFlowApiDown
+        expr: up{job="busflow-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "BusFlow API target is unreachable"
+          description: "Prometheus cannot scrape busflow-api for more than 1 minute."
+
+      - alert: BusFlowHighEventLoopOrMemory
+        expr: process_resident_memory_bytes{job="busflow-api"} > 1073741824
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "BusFlow API memory exceeds 1 GiB"
+          description: "Resident memory on busflow-api has remained above 1 GiB for 5 minutes."
+
+      - alert: BusFlowSeatLocksSpike
+        expr: busflow_seat_locks_active > 500
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Elevated active Redis seat locks"
+          description: "More than 500 concurrent seat locks have been held for over 5 minutes."
