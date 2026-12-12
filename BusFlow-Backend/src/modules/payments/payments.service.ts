@@ -12,6 +12,7 @@ import {
   TrangThaiHoaDon,
   TrangThaiThanhToan,
   TrangThaiVeXe,
+  TrangThaiYeuCauDoiHuy,
 } from '@prisma/client';
 import { randomBytes, randomUUID } from 'crypto';
 import { PrismaService } from '../../config/db';
@@ -185,6 +186,41 @@ export class PaymentsService {
             seatNumber: ct.ghe.soGhe,
             amountVnd: Number(ct.giaVe),
           });
+        }
+
+        // Complete any pending positive-diff reschedule (CHO_THANH_TOAN_BU) linked to this top-up booking
+        if (issuedTickets.length === 1 && datVe.chiTietDatVes.length === 1) {
+          const ct0 = datVe.chiTietDatVes[0];
+          const pendingReschedule = await tx.yeuCauDoiHuy.findFirst({
+            where: {
+              trangThai: TrangThaiYeuCauDoiHuy.CHO_THANH_TOAN_BU,
+              maChuyenMoi: datVe.maChuyen,
+              maGheMoi: ct0.maGhe,
+              ve: {
+                trangThai: TrangThaiVeXe.HIEU_LUC,
+                chiTiet: { datVe: { maKhachHang: datVe.maKhachHang } },
+              },
+            },
+            include: { ve: true },
+            orderBy: { thoiGian: 'desc' },
+          });
+          if (pendingReschedule) {
+            await tx.veXe.update({
+              where: { maVe: pendingReschedule.maVe },
+              data: { trangThai: TrangThaiVeXe.DA_DOI },
+            });
+            await tx.chiTietDatVe.update({
+              where: { maChiTiet: pendingReschedule.ve.maChiTiet },
+              data: { trangThai: TrangThaiChiTietDatVe.DA_DOI },
+            });
+            await tx.yeuCauDoiHuy.update({
+              where: { maYeuCau: pendingReschedule.maYeuCau },
+              data: {
+                trangThai: TrangThaiYeuCauDoiHuy.HOAN_TAT,
+                maVeMoi: issuedTickets[0].maVe,
+              },
+            });
+          }
         }
 
         return {
