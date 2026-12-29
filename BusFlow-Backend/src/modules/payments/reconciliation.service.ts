@@ -234,7 +234,7 @@ export class ReconciliationService {
     } catch (err) {
       // Timeout / network / crash uncertainty: DO NOT mark LOI automatically — keep CHO_HOAN for inquiry/reconciliation
       const reason = `TIMEOUT_OR_UNKNOWN: ${(err as Error).message}`;
-      await this.prisma.hoanTien.updateMany({
+      const fenced = await this.prisma.hoanTien.updateMany({
         where: {
           maHoanTien: claim.maHoanTien,
           trangThai: TrangThaiHoanTien.CHO_HOAN,
@@ -242,20 +242,22 @@ export class ReconciliationService {
         },
         data: { lyDoLoi: reason, leaseExpiresAt: null },
       });
-      await this.audit.record({
-        maNguoiDung: actorId,
-        hanhDong: 'RECONCILE_DOI_SOAT_REFUND_UNKNOWN',
-        doiTuong: 'HoanTien',
-        maDoiTuong: claim.maHoanTien,
-        duLieuMoi: {
-          maDatVe,
-          maThanhToan: claim.maThanhToan,
-          idempotencyKey: claim.idempotencyKey,
-          soTien: claim.soTien,
-          claimVersion: claim.claimVersion,
-          reason,
-        },
-      });
+      if (fenced.count === 1) {
+        await this.audit.record({
+          maNguoiDung: actorId,
+          hanhDong: 'RECONCILE_DOI_SOAT_REFUND_UNKNOWN',
+          doiTuong: 'HoanTien',
+          maDoiTuong: claim.maHoanTien,
+          duLieuMoi: {
+            maDatVe,
+            maThanhToan: claim.maThanhToan,
+            idempotencyKey: claim.idempotencyKey,
+            soTien: claim.soTien,
+            claimVersion: claim.claimVersion,
+            reason,
+          },
+        });
+      }
       if (err instanceof ServiceUnavailableException) {
         throw err;
       }
