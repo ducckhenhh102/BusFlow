@@ -59,20 +59,33 @@ export function ExecutiveDashboardPage() {
         </div>
       )}
 
+      {rev && <div className="rounded-xl bg-white border p-4 flex gap-6 flex-wrap text-sm">
+        <span>Chi phí vận hành đã ghi: <strong>{Number(rev.chiPhiVanHanh ?? 0).toLocaleString('vi-VN')} đ</strong></span>
+        <span>Sau chi phí trực tiếp: <strong>{Number(rev.sauChiPhiTrucTiep ?? 0).toLocaleString('vi-VN')} đ</strong></span>
+      </div>}
       {ops && (
         <div className="bg-white rounded-xl border p-4 space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="font-semibold text-slate-900">KPI Lấp đầy & Đúng giờ</h3>
             <div className="text-xs text-slate-600">
-              Lấp đầy TB: <strong>{ops.tyLeLapDayTrungBinh}%</strong> | Đúng giờ:{' '}
+              Lấp đầy TB: <strong>{ops.tyLeLapDayTrungBinh == null ? 'Không áp dụng' : ops.tyLeLapDayTrungBinh + '%'}</strong> | Xuất bến đúng giờ (≤ 5 phút): {ops.tyLeXuatBenDungGio == null ? '—' : ops.tyLeXuatBenDungGio + '%'} | Đến đúng giờ:{' '}
               <strong>{ops.tyLeDungGio !== null ? `${ops.tyLeDungGio}%` : 'Chưa đủ dữ liệu'}</strong>
             </div>
           </div>
+          {ops.missingDistanceCount > 0 && <p className="text-amber-800">{ops.missingDistanceCount} chuyến thiếu dữ liệu ghế hoặc cự ly, đã loại khỏi tỷ lệ chung.</p>}
           <div className="divide-y text-sm">
             {(ops.trips ?? []).map((t: any) => (
               <div key={t.maChuyen} className="py-2 flex items-center justify-between gap-4">
                 <div>
-                  <span className="font-semibold">{t.maTuyenCode}</span> ({t.bienSo}) — Lấp đầy {t.tyLeLapDay}%
+                  <span className="font-semibold">{t.maTuyenCode}</span> ({t.bienSo}) — Lấp đầy {t.tyLeLapDay == null ? 'Không áp dụng' : t.tyLeLapDay + '%'}
+                  {t.load && <details className="text-xs text-slate-600 mt-1">
+                    <summary className="cursor-pointer text-blue-700">{t.load.passengerKm.toLocaleString('vi-VN')} khách-km / {t.load.seatKm.toLocaleString('vi-VN')} ghế-km</summary>
+                    {t.load.segments.map((s:any)=><div key={s.from} className="flex items-center gap-3 py-1">
+                      Trạm {s.from} → {s.to} ({s.km.toFixed(2)} km)
+                      <progress value={s.percent} max={100} aria-label="Tỷ lệ lấp đầy" />
+                      {s.sold}/{t.totalSeats} ghế · {s.percent}%
+                    </div>)}
+                  </details>}
                 </div>
                 <span
                   className={`px-2 py-0.5 rounded text-xs font-medium ${

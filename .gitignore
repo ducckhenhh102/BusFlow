@@ -11,3 +11,6 @@ build/
 .DS_Store
 Thumbs.db
 coverage/
+
+*.tsbuildinfo
+BusFlow-Frontend/apps/landing/next-env.d.ts

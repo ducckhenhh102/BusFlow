@@ -239,6 +239,7 @@ enum TrangThaiChinhSach {
 }
 
 model NguoiDung {
+  quyenHan NguoiDungVaiTro[]
   maNguoiDung      String             @id @default(uuid()) @map("ma_nguoi_dung") @db.Uuid
   tenDangNhap      String             @unique @map("ten_dang_nhap") @db.VarChar(128)
   matKhauHash      String             @map("mat_khau_hash") @db.VarChar(255)
@@ -259,6 +260,7 @@ model NguoiDung {
 }
 
 model KhachHang {
+  khieuNais KhieuNai[]
   maKhachHang   String              @id @default(uuid()) @map("ma_khach_hang") @db.Uuid
   maNguoiDung   String?             @unique @map("ma_nguoi_dung") @db.Uuid
   hoTen         String              @map("ho_ten") @db.VarChar(128)
@@ -277,6 +279,7 @@ model KhachHang {
 }
 
 model NhanVien {
+  donVi PhongBan @relation(fields:[phongBan],references:[ten])
   maNhanVien       String             @id @default(uuid()) @map("ma_nhan_vien") @db.Uuid
   maNguoiDung      String?            @unique @map("ma_nguoi_dung") @db.Uuid
   hoTen            String             @map("ho_ten") @db.VarChar(128)
@@ -296,6 +299,8 @@ model NhanVien {
 }
 
 model TuyenDuong {
+  khungGias KhungGiaVe[]
+  keHoachs KeHoachVanTai[]
   maTuyen     String            @id @default(uuid()) @map("ma_tuyen") @db.Uuid
   maTuyenCode String            @unique @map("ma_tuyen_code") @db.VarChar(32)
   benDi       String            @map("ben_di") @db.VarChar(128)
@@ -333,6 +338,7 @@ model TuyenTram {
   maTram             String     @map("ma_tram") @db.Uuid
   thuTuDung          Int        @map("thu_tu_dung")
   thoiGianDuKienPhut Int        @map("thoi_gian_du_kien_phut")
+  kmTichLuy          Float?     @map("km_tich_luy")
   giaTichLuyTuDau    Decimal    @default(0) @map("gia_tich_luy_tu_dau") @db.Decimal(12, 2)
 
   tuyen              TuyenDuong @relation(fields: [maTuyen], references: [maTuyen])
@@ -344,6 +350,7 @@ model TuyenTram {
 }
 
 model Xe {
+  baoTriXes BaoTriXe[]
   maXe               String          @id @default(uuid()) @map("ma_xe") @db.Uuid
   bienSo             String          @unique @map("bien_so") @db.VarChar(32)
   loaiXe             LoaiXe          @map("loai_xe")
@@ -379,6 +386,8 @@ model Ghe {
 }
 
 model ChuyenXe {
+  suCos SuCoVanHanh[]
+  chiPhis ChiPhiVanHanh[]
   maChuyen       String             @id @default(uuid()) @map("ma_chuyen") @db.Uuid
   maTuyen        String             @map("ma_tuyen") @db.Uuid
   maXe           String             @map("ma_xe") @db.Uuid
@@ -473,6 +482,7 @@ model ChiTietDatVe {
 }
 
 model ThanhToan {
+  doiSoats DoiSoatGiaoDich[]
   maThanhToan       String               @id @default(uuid()) @map("ma_thanh_toan") @db.Uuid
   maDatVe           String               @map("ma_dat_ve") @db.Uuid
   maGiaoDich        String               @unique @map("ma_giao_dich") @db.VarChar(128)
@@ -502,6 +512,7 @@ model HoaDon {
 }
 
 model VeXe {
+  khieuNais KhieuNai[]
   maVe          String         @id @default(uuid()) @map("ma_ve") @db.Uuid
   maChiTiet     String         @unique @map("ma_chi_tiet") @db.Uuid
   maQr          String         @unique @map("ma_qr") @db.VarChar(255)
@@ -547,6 +558,7 @@ model YeuCauDoiHuy {
 }
 
 model HoanTien {
+  doiSoats DoiSoatGiaoDich[]
   maHoanTien       String            @id @default(uuid()) @map("ma_hoan_tien") @db.Uuid
   maDatVe          String            @map("ma_dat_ve") @db.Uuid
   maYeuCau         String?           @map("ma_yeu_cau") @db.Uuid
@@ -668,6 +680,7 @@ model ThongBao {
 }
 
 model DeXuatGia {
+  nguoiLap String? @db.Uuid
   maDeXuat     String               @id @default(uuid()) @map("ma_de_xuat") @db.Uuid
   maChuyen     String               @map("ma_chuyen") @db.Uuid
   maNguoiDuyet String?              @map("ma_nguoi_duyet") @db.Uuid
@@ -717,4 +730,139 @@ model ChinhSachHeThong {
 
   @@index([loaiChinhSach, trangThai])
   @@map("chinh_sach_he_thong")
+}
+
+model KhieuNai {
+  id String @id @default(uuid()) @db.Uuid
+  maKhachHang String @db.Uuid
+  khachHang KhachHang @relation(fields:[maKhachHang],references:[maKhachHang])
+  maVe String @db.Uuid
+  ve VeXe @relation(fields:[maVe],references:[maVe])
+  noiDung String
+  taoLuc DateTime @default(now()) @db.Timestamptz
+  nguoiXuLy String? @db.Uuid
+  ketQua String?
+  dongLuc DateTime? @db.Timestamptz
+  @@index([maKhachHang,taoLuc])
+  @@map("khieu_nai")
+}
+
+model SuCoVanHanh {
+  id String @id @default(uuid()) @db.Uuid
+  maChuyen String @db.Uuid
+  chuyen ChuyenXe @relation(fields:[maChuyen],references:[maChuyen])
+  noiDung String
+  nguoiLap String @db.Uuid
+  taoLuc DateTime @default(now()) @db.Timestamptz
+  ketQua String?
+  dongLuc DateTime? @db.Timestamptz
+  @@index([maChuyen])
+  @@map("su_co_van_hanh")
+}
+
+model ChiPhiVanHanh {
+  id String @id @default(uuid()) @db.Uuid
+  maChuyen String @db.Uuid
+  chuyen ChuyenXe @relation(fields:[maChuyen],references:[maChuyen])
+  noiDung String
+  soTien Decimal @db.Decimal(14,0)
+  maChungTu String @unique
+  nguoiLap String @db.Uuid
+  taoLuc DateTime @default(now()) @db.Timestamptz
+  @@index([maChuyen])
+  @@map("chi_phi_van_hanh")
+}
+
+model KeHoachVanTai {
+  id String @id @default(uuid()) @db.Uuid
+  maTuyen String @db.Uuid
+  tuyen TuyenDuong @relation(fields:[maTuyen],references:[maTuyen])
+  noiDung String
+  soChuyen Int
+  tuNgay DateTime @db.Timestamptz
+  denNgay DateTime @db.Timestamptz
+  nguoiLap String @db.Uuid
+  taoLuc DateTime @default(now()) @db.Timestamptz
+  nguoiDuyet String? @db.Uuid
+  dongLuc DateTime? @db.Timestamptz
+  ketQua String?
+  daDuyet Boolean?
+  @@map("ke_hoach_van_tai")
+}
+
+model BaoTriXe {
+  id String @id @default(uuid()) @db.Uuid
+  maXe String @db.Uuid
+  xe Xe @relation(fields:[maXe],references:[maXe])
+  noiDung String
+  nguoiLap String @db.Uuid
+  taoLuc DateTime @default(now()) @db.Timestamptz
+  dongLuc DateTime? @db.Timestamptz
+  ketQua String?
+  @@index([maXe])
+  @@map("bao_tri_xe")
+}
+model PhongBan {
+  ten String @id @db.VarChar(64)
+  nhanViens NhanVien[]
+  @@map("phong_ban")
+}
+
+model VaiTroNghiepVu {
+  ma String @id
+  quyen VaiTroQuyen[]
+  nguoiDung NguoiDungVaiTro[]
+  @@map("vai_tro")
+}
+
+model Quyen {
+  ma String @id
+  vaiTro VaiTroQuyen[]
+  @@map("quyen")
+}
+
+model VaiTroQuyen {
+  vaiTro String
+  quyen String
+  role VaiTroNghiepVu @relation(fields:[vaiTro],references:[ma])
+  permission Quyen @relation(fields:[quyen],references:[ma])
+  @@id([vaiTro,quyen])
+  @@map("vai_tro_quyen")
+}
+
+model NguoiDungVaiTro {
+  maNguoiDung String @db.Uuid
+  vaiTro String
+  tuLuc DateTime @default(now()) @db.Timestamptz
+  denLuc DateTime? @db.Timestamptz
+  user NguoiDung @relation(fields:[maNguoiDung],references:[maNguoiDung],onDelete:Cascade)
+  role VaiTroNghiepVu @relation(fields:[vaiTro],references:[ma])
+  @@id([maNguoiDung,vaiTro])
+  @@map("nguoi_dung_vai_tro")
+}
+
+model KhungGiaVe {
+  id Int @id @default(autoincrement())
+  maTuyen String @db.Uuid
+  tuyen TuyenDuong @relation(fields:[maTuyen],references:[maTuyen],onDelete:Cascade)
+  giaToiThieu Decimal @db.Decimal(12,2)
+  giaToiDa Decimal @db.Decimal(12,2)
+  tuLuc DateTime @default(now()) @db.Timestamptz
+  denLuc DateTime? @db.Timestamptz
+  @@index([maTuyen,tuLuc])
+  @@map("khung_gia_ve")
+}
+
+model DoiSoatGiaoDich {
+  id String @id @default(uuid()) @db.Uuid
+  maThanhToan String? @db.Uuid
+  maHoanTien String? @db.Uuid
+  thu ThanhToan? @relation(fields:[maThanhToan],references:[maThanhToan])
+  hoan HoanTien? @relation(fields:[maHoanTien],references:[maHoanTien])
+  soTienHeThong Decimal @db.Decimal(12,2)
+  soTienDoiTac Decimal @db.Decimal(12,2)
+  nguoiLap String @db.Uuid
+  taoLuc DateTime @default(now()) @db.Timestamptz
+  noiDung String
+  @@map("doi_soat_giao_dich")
 }

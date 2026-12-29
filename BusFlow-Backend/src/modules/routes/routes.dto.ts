@@ -107,6 +107,11 @@ export class UpdateRouteDto {
 }
 
 export class RouteStopItemDto {
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  kmTichLuy?: number;
+
   @IsUUID()
   maTram: string;
 

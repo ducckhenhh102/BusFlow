@@ -16,8 +16,8 @@ export class DynamicPricingController {
   @Post('trips/:maChuyen/suggest')
   @Roles(VaiTro.ADMIN, VaiTro.DIEU_HANH)
   @Positions(ChucVu.DIEU_HANH, ChucVu.LANH_DAO, ChucVu.ADMIN)
-  async suggest(@Param('maChuyen') maChuyen: string, @Res() res: Response) {
-    const result = await this.pricing.suggestForTrip(maChuyen);
+  async suggest(@Param('maChuyen') maChuyen: string, @CurrentUser() user: JwtPayload, @Res() res: Response) {
+    const result = await this.pricing.suggestForTrip(maChuyen, user.sub);
     return res.status(result.created ? 201 : 200).json(result.body);
   }
 

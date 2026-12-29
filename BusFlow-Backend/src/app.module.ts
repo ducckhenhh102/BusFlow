@@ -1,3 +1,4 @@
+import { OperationsController } from './modules/operations.controller';
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
 import { ScheduleModule } from '@nestjs/schedule';
@@ -46,7 +47,7 @@ import { BackupModule } from './modules/backup/backup.module';
     ChatbotModule,
     BackupModule,
   ],
-  controllers: [HealthController, MetricsController],
+  controllers: [OperationsController, HealthController, MetricsController],
   providers: [{ provide: APP_FILTER, useClass: PrismaErrorFilter }],
 })
 export class AppModule implements NestModule {

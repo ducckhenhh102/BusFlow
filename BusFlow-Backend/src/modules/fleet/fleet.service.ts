@@ -85,14 +85,23 @@ export class FleetService {
       }
     }
 
-    const updated = await this.prisma.xe.update({
-      where: { maXe },
+    const updated = await this.prisma.$transaction(async tx => {
+      if (dto.trangThaiBaoTri && existing.trangThaiBaoTri !== dto.trangThaiBaoTri) {
+        if (dto.trangThaiBaoTri === 'DANG_BAO_TRI') {
+          await tx.baoTriXe.create({data:{maXe, nguoiLap:actorId, noiDung:'Bảo trì xe '+existing.bienSo}});
+        } else if (existing.trangThaiBaoTri === 'DANG_BAO_TRI') {
+          await tx.baoTriXe.updateMany({where:{maXe,dongLuc:null},data:{dongLuc:new Date(),ketQua:dto.trangThaiBaoTri}});
+        }
+      }
+      return tx.xe.update({
+      where: { maXe, trangThaiBaoTri: existing.trangThaiBaoTri },
       data: {
         hanDangKiem: dto.hanDangKiem ? new Date(dto.hanDangKiem) : undefined,
         taiTrongKhoangHang: dto.taiTrongKhoangHang,
         trangThai: dto.trangThai,
         trangThaiBaoTri: dto.trangThaiBaoTri,
       },
+    });
     });
 
     await this.audit.record({

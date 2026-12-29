@@ -1,3 +1,4 @@
+import { usage } from '../analytics/occupancy';
 import {
   BadRequestException,
   ConflictException,
@@ -549,29 +550,30 @@ export class SchedulesService {
         trangThai: { in: [TrangThaiChuyenXe.MO_BAN, TrangThaiChuyenXe.SAN_SANG] },
       },
       include: {
-        tuyen: true,
+        tuyen: { include: { tuyenTrams: true } },
         xe: true,
         chiTietDatVes: {
-          where: { trangThai: { in: ['CHO_THANH_TOAN', 'DA_THANH_TOAN', 'DA_LEN_XE'] } },
-          select: { maGhe: true },
+          where: { trangThai: { in: ['DA_THANH_TOAN', 'DA_LEN_XE'] } },
+          select: { thuTuLen: true, thuTuXuong: true, maGhe: true },
         },
       },
     });
 
     return upcomingTrips
       .map((t) => {
-        const occupiedSeats = new Set(t.chiTietDatVes.map((d) => d.maGhe)).size;
-        const occupancyPercent = Math.round((occupiedSeats / t.xe.soCho) * 100);
+        const peak = usage(t.tuyen, t.xe.soCho, t.chiTietDatVes)?.peak;
+        const occupiedSeats = peak?.sold ?? 0;
+        const occupancyPercent = peak?.percent ?? 0;
         return {
           maChuyen: t.maChuyen,
           maTuyenCode: t.tuyen.maTuyenCode,
           gioKhoiHanh: t.gioKhoiHanh,
-          occupiedSeats,
+          peak, occupiedSeats,
           totalSeats: t.xe.soCho,
           occupancyPercent,
         };
       })
-      .filter((x) => x.occupancyPercent >= threshold);
+      .filter((x) => x.peak && x.occupancyPercent >= threshold);
   }
 
   async updateScheduleDisruption(maChuyen: string, dto: UpdateDisruptionDto, actorId: string) {

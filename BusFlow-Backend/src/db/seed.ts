@@ -326,6 +326,7 @@ async function seed() {
           maTram: stopIds.get(s.key)!,
           thuTuDung: s.order,
           thoiGianDuKienPhut: s.minutes,
+          kmTichLuy: ({ 'HN-HP': [0,60,120], 'HN-VINH': [0,95,160,310], 'HN-SAPA': [0,285,320] } as Record<string,number[]>)[r.code]?.[s.order-1],
           giaTichLuyTuDau: s.cumFare,
         },
       });

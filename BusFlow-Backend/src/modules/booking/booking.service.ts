@@ -267,20 +267,18 @@ export class BookingService {
     const token = randomUUID();
     const acquired: string[] = [];
     try {
-      for (const maGhe of uniqueSeats) {
-        const ok = await this.seatLock.acquire({
-          maChuyen: dto.maChuyen,
-          maGhe,
-          thuTuLen: fromStop.thuTuDung,
-          thuTuXuong: toStop.thuTuDung,
-          token,
-          ttlSeconds: 600,
-        });
-        if (!ok) {
-          throw new ConflictException({ code: 'SEAT_LOCKED', message: 'Ghế đang được giữ bởi hành khách khác' });
-        }
-        acquired.push(maGhe);
+      const ok = await this.seatLock.acquireMany({
+        maChuyen: dto.maChuyen,
+        seats: uniqueSeats,
+        thuTuLen: fromStop.thuTuDung,
+        thuTuXuong: toStop.thuTuDung,
+        token,
+        ttlSeconds: 600,
+      });
+      if (!ok) {
+        throw new ConflictException({ code: 'SEAT_LOCKED', message: 'Ghế đang được giữ bởi hành khách khác' });
       }
+      acquired.push(...uniqueSeats);
 
       const stops = trip.tuyen.tuyenTrams.map((s) => ({
         thuTuDung: s.thuTuDung,
@@ -431,23 +429,21 @@ export class BookingService {
     const token = randomUUID();
     const acquired: string[] = [];
     try {
-      for (const maGhe of uniqueSeats) {
-        const ok = await this.seatLock.acquire({
-          maChuyen: dto.maChuyen,
-          maGhe,
-          thuTuLen: fromStop.thuTuDung,
-          thuTuXuong: toStop.thuTuDung,
-          token,
-          ttlSeconds: 60,
+      const ok = await this.seatLock.acquireMany({
+        maChuyen: dto.maChuyen,
+        seats: uniqueSeats,
+        thuTuLen: fromStop.thuTuDung,
+        thuTuXuong: toStop.thuTuDung,
+        token,
+        ttlSeconds: 60,
+      });
+      if (!ok) {
+        throw new ConflictException({
+          code: 'SEAT_LOCKED',
+          message: 'Ghế đang được giữ chỗ trực tuyến, không thể bán tại quầy',
         });
-        if (!ok) {
-          throw new ConflictException({
-            code: 'SEAT_LOCKED',
-            message: 'Ghế đang được giữ chỗ trực tuyến, không thể bán tại quầy',
-          });
-        }
-        acquired.push(maGhe);
       }
+      acquired.push(...uniqueSeats);
 
       const stops = trip.tuyen.tuyenTrams.map((s) => ({
         thuTuDung: s.thuTuDung,

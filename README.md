@@ -2,11 +2,13 @@
 
 BusFlow is a full-stack intercity passenger transport & logistics platform built with **NestJS**, **Prisma 6 / PostgreSQL 16 (with `btree_gist` seat-segment exclusion)**, **Redis**, **RabbitMQ**, **MinIO**, **React 18 / Next.js 15**, and **Flutter**.
 
+[Hướng dẫn cập nhật theo báo cáo Nhóm 12](Docs/Nhom12.md)
+
 ## Repository Structure
 
 ```text
 BusFlow/
-├── BusFlow-Backend/     # NestJS modular monolith API, Prisma 6 schema (26 tables), workers & E2E tests
+├── BusFlow-Backend/     # NestJS modular monolith API, Prisma 6 schema (38 models), workers & E2E tests
 ├── BusFlow-Frontend/    # npm workspaces: @busflow/user, @busflow/admin, @busflow/landing, @busflow/ui
 ├── BusFlow-Mobile/      # Flutter 3.24+ app (Driver QR check-in & Passenger E-Tickets)
 ├── BusFlow-Infra/       # Docker Compose (dev, prod, monitoring), Nginx gateway, k6 load tests, backup/restore scripts

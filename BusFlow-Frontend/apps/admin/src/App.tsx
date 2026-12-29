@@ -1,3 +1,4 @@
+import { Operations } from '@busflow/ui';
 import React from 'react';
 import { Link, Navigate, Route, Routes } from 'react-router-dom';
 import { canAccess, useAuth } from '@busflow/ui';
@@ -46,6 +47,7 @@ function AdminShell() {
     );
   }
 
+  const hasRecords = ['ADMIN','CSKH','DIEU_HANH','LANH_DAO','DOI_XE','KE_TOAN'].includes(user.chucVu ?? '');
   const defaultRoute = isOps
     ? '/routes'
     : isLeadership
@@ -68,6 +70,7 @@ function AdminShell() {
         <div className="flex items-center gap-6 flex-wrap">
           <span className="font-bold text-blue-700">BusFlow Admin</span>
           <nav className="flex items-center gap-4 text-sm text-slate-700 flex-wrap">
+            {hasRecords && <Link to="/operations" className="hover:text-blue-700">Hồ sơ vận hành</Link>}
             {isOps && (
               <>
                 <Link to="/routes" className="hover:text-blue-700">Tuyến đường</Link>
@@ -94,6 +97,7 @@ function AdminShell() {
       </header>
       <main className="flex-1 p-6 max-w-6xl w-full mx-auto">
         <Routes>
+          {hasRecords && <Route path="/operations" element={<Operations />} />}
           {isOps && <Route path="/routes" element={<RoutesPage />} />}
           {isOps && <Route path="/fleet" element={<FleetPage />} />}
           {isOps && <Route path="/schedules" element={<SchedulesPage />} />}

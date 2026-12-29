@@ -1,3 +1,4 @@
+import { usage } from '../analytics/occupancy';
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { TrangThaiChuyenXe, TrangThaiDeXuatGia } from '@prisma/client';
 import { PrismaReadService, PrismaService } from '../../config/db';
@@ -10,15 +11,15 @@ export class DynamicPricingService {
     private readonly prismaRead: PrismaReadService,
   ) {}
 
-  async suggestForTrip(maChuyen: string) {
+  async suggestForTrip(maChuyen: string, nguoiLap: string) {
     const trip = await this.prismaRead.chuyenXe.findUnique({
       where: { maChuyen },
       include: {
-        tuyen: true,
+        tuyen: { include: { tuyenTrams: true } },
         xe: true,
         chiTietDatVes: {
-          where: { trangThai: { in: ['CHO_THANH_TOAN', 'DA_THANH_TOAN', 'DA_LEN_XE'] } },
-          select: { maGhe: true, datVe: { select: { thoiGianDat: true } } },
+          where: { trangThai: { in: ['DA_THANH_TOAN', 'DA_LEN_XE'] } },
+          select: { thuTuLen: true, thuTuXuong: true, maGhe: true, datVe: { select: { thoiGianDat: true } } },
         },
       },
     });
@@ -31,8 +32,12 @@ export class DynamicPricingService {
       },
     });
 
-    const soldSeats = new Set(trip.chiTietDatVes.map((c) => c.maGhe)).size;
-    const occupancyRate = trip.xe.soCho > 0 ? (soldSeats / trip.xe.soCho) * 100 : 0;
+    const load = usage(trip.tuyen, trip.xe.soCho, trip.chiTietDatVes);
+    if (!load) return { created: false as const, body: {
+      status: 'DU_LIEU_KHONG_DU_TIN_CAY' as const, persisted: false,
+      suggestedPrice: Number(trip.giaVeCoBan), reason: 'Cần kiểm tra cự ly và dữ liệu ghế theo chặng',
+    }};
+    const occupancyRate = load.percent;
     const oneHourAgo = Date.now() - 3600 * 1000;
     const recentSales = trip.chiTietDatVes.filter((c) => c.datVe.thoiGianDat.getTime() >= oneHourAgo).length;
     const hoursToDeparture = Math.max(0, (trip.gioKhoiHanh.getTime() - Date.now()) / 3600000);
@@ -56,6 +61,7 @@ export class DynamicPricingService {
 
     const proposal = await this.prisma.deXuatGia.create({
       data: {
+        nguoiLap,
         maChuyen: trip.maChuyen,
         giaHienTai: trip.giaVeCoBan,
         giaDeXuat: calc.suggestedPrice,
@@ -91,13 +97,16 @@ export class DynamicPricingService {
         throw new ConflictException('Đề xuất giá không ở trạng thái chờ duyệt');
       }
 
+      if (prop.nguoiLap === actorId) throw new ConflictException('Không được tự phê duyệt đề xuất giá');
+      if (!prop.giaHienTai.equals(prop.chuyen.giaVeCoBan)) throw new ConflictException('Giá đã thay đổi, cần đề xuất lại');
+
       const clamped = Math.min(
         Number(prop.chuyen.tuyen.giaToiDa),
         Math.max(Number(prop.chuyen.tuyen.giaToiThieu), Number(prop.giaDeXuat)),
       );
 
       const approved = await tx.deXuatGia.update({
-        where: { maDeXuat },
+        where: { maDeXuat, trangThai: TrangThaiDeXuatGia.CHO_DUYET },
         data: {
           trangThai: TrangThaiDeXuatGia.DA_DUYET,
           maNguoiDuyet: actorId,
@@ -106,7 +115,7 @@ export class DynamicPricingService {
       });
 
       await tx.chuyenXe.update({
-        where: { maChuyen: prop.maChuyen },
+        where: { maChuyen: prop.maChuyen, giaVeCoBan: prop.giaHienTai },
         data: { giaVeCoBan: clamped },
       });
 
@@ -133,7 +142,7 @@ export class DynamicPricingService {
     }
 
     const rejected = await this.prisma.deXuatGia.update({
-      where: { maDeXuat },
+      where: { maDeXuat, trangThai: TrangThaiDeXuatGia.CHO_DUYET },
       data: {
         trangThai: TrangThaiDeXuatGia.TU_CHOI,
         lyDoTuChoi,

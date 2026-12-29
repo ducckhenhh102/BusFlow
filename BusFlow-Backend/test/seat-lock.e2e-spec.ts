@@ -60,4 +60,15 @@ describe('Task 1: Segment Pricing & SeatLockService (Redis Lua elementary hops)'
       await seatLock.release({ maChuyen: 'qa-task1-t3', maGhe: 'g1', thuTuLen: 1, thuTuXuong: 3, token: 'ownerTok' }),
     ).toBe(2);
   });
+
+  it('KT03 leaves every other seat free when a single requested hop is busy', async () => {
+    const trip = {maChuyen: 'kt03-'+Date.now(), thuTuLen: 1, thuTuXuong: 3};
+    const busy = {...trip, maGhe:'b', token:'original', thuTuLen:2};
+    expect(await seatLock.acquire(busy)).toBe(true);
+    expect(await seatLock.acquireMany({...trip, seats:['a','b'], token:'new', ttlSeconds:600})).toBe(false);
+    const free = {...trip, maGhe:'a', token:'other'};
+    expect(await seatLock.acquire(free)).toBe(true);
+    await seatLock.release(free);
+    await seatLock.release(busy);
+  });
 });

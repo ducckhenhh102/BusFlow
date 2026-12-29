@@ -1,3 +1,4 @@
+import { usage, percentage } from '../analytics/occupancy';
 import { Injectable } from '@nestjs/common';
 import {
   KenhBan,
@@ -76,6 +77,11 @@ export class AnalyticsService {
         }),
       ]);
 
+    const expenses = await this.prismaRead.chiPhiVanHanh.aggregate({
+      where: { taoLuc:{gte:from,lte:to}, ...(query.maTuyen ? { chuyen:{maTuyen:query.maTuyen} } : {}) },
+      _sum: {soTien:true},
+    });
+    const chiPhiVanHanh = Number(expenses._sum.soTien ?? 0);
     const doanhThuVeGop = confirmedPayments.reduce((s, p) => s + Number(p.soTien), 0);
     const tongHoanVe = ticketRefunds.reduce((s, r) => s + Number(r.soTien), 0);
     const doanhThuVeThuan = doanhThuVeGop - tongHoanVe;
@@ -101,6 +107,8 @@ export class AnalyticsService {
       doanhThuHangKyGui,
       doanhThuPhuThuPhat,
       tongDoanhThuThuan,
+      chiPhiVanHanh,
+      sauChiPhiTrucTiep: tongDoanhThuThuan - chiPhiVanHanh,
       khoanDoiSoat: {
         count: doiSoatPayments.length,
         tongTienDoiSoat: doiSoatPayments.reduce((s, p) => s + Number(p.soTien), 0),
@@ -114,31 +122,39 @@ export class AnalyticsService {
     const { from, to } = this.parseRange(query);
     const trips = await this.prismaRead.chuyenXe.findMany({
       where: {
+        trangThai: { notIn: ['NHAP', 'DA_HUY'] },
         gioKhoiHanh: { gte: from, lte: to },
         ...(query.maTuyen ? { maTuyen: query.maTuyen } : {}),
       },
       include: {
-        tuyen: true,
+        tuyen: { include: { tuyenTrams: true } },
         xe: true,
         chiTietDatVes: {
           where: { trangThai: { in: ['DA_THANH_TOAN', 'DA_LEN_XE'] } },
-          select: { maGhe: true },
+          select: { thuTuLen: true, thuTuXuong: true, maGhe: true },
         },
       },
       orderBy: { gioKhoiHanh: 'desc' },
     });
 
-    let totalOccupancy = 0;
+    let passengerKm = 0, seatKm = 0;
+    let departed = 0, onTimeDepartures = 0;
     let measuredCount = 0;
     let onTimeCount = 0;
     let missingCount = 0;
 
     const rows = trips.map((t) => {
       const soldSeats = new Set(t.chiTietDatVes.map((c) => c.maGhe)).size;
-      const occupancy = t.xe.soCho > 0 ? Math.round((soldSeats / t.xe.soCho) * 10000) / 100 : 0;
-      totalOccupancy += occupancy;
+      const load = usage(t.tuyen, t.xe.soCho, t.chiTietDatVes);
+      passengerKm += load?.passengerKm ?? 0;
+      seatKm += load?.seatKm ?? 0;
 
       let chiSoDungGio: 'DUNG_GIO' | 'TRE' | 'CHUA_DU_LIEU' = 'CHUA_DU_LIEU';
+      const xuatBenDungGio = t.gioDiThucTe ? t.gioDiThucTe.getTime() - t.gioKhoiHanh.getTime() <= 300000 : null;
+      if (xuatBenDungGio !== null) {
+        departed++;
+        if (xuatBenDungGio) onTimeDepartures++;
+      }
       if (t.gioDiThucTe === null || t.gioDenThucTe === null) {
         chiSoDungGio = 'CHUA_DU_LIEU';
         missingCount += 1;
@@ -161,13 +177,16 @@ export class AnalyticsService {
         trangThai: t.trangThai,
         soldSeats,
         totalSeats: t.xe.soCho,
-        tyLeLapDay: occupancy,
-        chiSoDungGio,
+        load,
+        tyLeLapDay: load?.percent ?? null,
+        chiSoDungGio, xuatBenDungGio,
       };
     });
 
     return {
-      tyLeLapDayTrungBinh: rows.length > 0 ? Math.round((totalOccupancy / rows.length) * 100) / 100 : 0,
+      tyLeLapDayTrungBinh: percentage(passengerKm, seatKm),
+      passengerKm, seatKm, missingDistanceCount: rows.filter(row => !row.load).length,
+      tyLeXuatBenDungGio: percentage(onTimeDepartures,departed),
       tyLeDungGio: measuredCount > 0 ? Math.round((onTimeCount / measuredCount) * 10000) / 100 : null,
       chuyenChuaDuDuLieuCount: missingCount,
       trips: rows,
@@ -186,6 +205,8 @@ export class AnalyticsService {
 
     const lines = [
       'ChiTieu,GiaTriVND',
+      'ChiPhiVanHanh,' + rev.chiPhiVanHanh,
+      'SauChiPhiTrucTiep,' + rev.sauChiPhiTrucTiep,
       `DoanhThuVeGop,${rev.doanhThuVeGop}`,
       `TongHoanVe,${rev.tongHoanVe}`,
       `DoanhThuVeThuan,${rev.doanhThuVeThuan}`,

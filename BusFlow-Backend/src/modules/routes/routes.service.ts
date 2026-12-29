@@ -151,6 +151,29 @@ export class RoutesService {
     const route = await this.prisma.tuyenDuong.findUnique({ where: { maTuyen } });
     if (!route) throw new NotFoundException('Không tìm thấy tuyến đường');
 
+    // Legacy routes may be in service. Allow filling missing distances only,
+    // never editing the itinerary or a distance already used by a report.
+    const existingStops = await this.prisma.tuyenTram.findMany({where: {maTuyen}, orderBy: {thuTuDung:'asc'}});
+    const stops = [...dto.stops].sort((a,b)=>a.thuTuDung-b.thuTuDung);
+    if (existingStops.length === stops.length && stops.every((item,i)=>{
+      const old = existingStops[i];
+      return item.maTram === old.maTram && item.thuTuDung === old.thuTuDung &&
+        item.thoiGianDuKienPhut === old.thoiGianDuKienPhut && item.giaTichLuyTuDau === Number(old.giaTichLuyTuDau) &&
+        item.kmTichLuy != null && (old.kmTichLuy == null || old.kmTichLuy === item.kmTichLuy);
+    })) {
+      if (stops[0].kmTichLuy !== 0 || stops[stops.length-1].kmTichLuy !== route.cuLy ||
+          stops.some((s,i)=>i>0 && s.kmTichLuy! <= stops[i-1].kmTichLuy!)) {
+        throw new BadRequestException('Cự ly phải tăng từ 0 đến đúng chiều dài tuyến');
+      }
+      const result = await this.prisma.$transaction(existingStops.map((stop,i) =>
+        this.prisma.tuyenTram.update({
+          where: {maTuyenTram: stop.maTuyenTram, kmTichLuy: stop.kmTichLuy},
+          data: {kmTichLuy: stops[i].kmTichLuy}, include: {tram:true},
+        })));
+      await this.redis.getClient().del(CACHE_ACTIVE_ROUTES);
+      await this.audit.record({maNguoiDung:actorId, hanhDong:'FILL_ROUTE_KM',doiTuong:'TuyenDuong',maDoiTuong:maTuyen,duLieuMoi:stops});
+      return result;
+    }
     const activeTrips = await this.prisma.chuyenXe.count({
       where: {
         maTuyen,
@@ -171,6 +194,15 @@ export class RoutesService {
     }
 
     const sorted = [...dto.stops].sort((a, b) => a.thuTuDung - b.thuTuDung);
+    if (sorted.some(s => s.kmTichLuy != null)) {
+      if (sorted[0].kmTichLuy !== 0 || sorted[sorted.length-1].kmTichLuy !== route.cuLy ||
+          sorted.some((s,i) => s.kmTichLuy == null || (i > 0 && s.kmTichLuy <= sorted[i-1].kmTichLuy!))) {
+        throw new BadRequestException('Km tích lũy phải tăng từ 0 đến đúng cự ly tuyến');
+      }
+    }
+    if (new Set(sorted.map(s => s.maTram)).size !== sorted.length) {
+      throw new BadRequestException('Trạm dừng không được trùng');
+    }
     const stopIds = sorted.map((s) => s.maTram);
     const validStops = await this.prisma.tramDung.findMany({
       where: { maTram: { in: stopIds }, trangThai: TrangThaiKhaiThac.HOAT_DONG },
@@ -215,6 +247,7 @@ export class RoutesService {
           maTram: s.maTram,
           thuTuDung: s.thuTuDung,
           thoiGianDuKienPhut: s.thoiGianDuKienPhut,
+          kmTichLuy: s.kmTichLuy,
           giaTichLuyTuDau: s.giaTichLuyTuDau,
         })),
       });

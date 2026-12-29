@@ -74,6 +74,8 @@ describe('Enterprise Dashboard & Dynamic Pricing UI', () => {
           chuyen: { tuyen: { maTuyenCode: 'HN-HP' } },
         },
       ],
+    }).mockResolvedValueOnce({
+      data: [{maChuyen:'t1',trangThai:'MO_BAN',gioKhoiHanh:'2027-01-15T07:00:00Z',tuyen:{maTuyenCode:'A-B'}}],
     });
 
     renderWithAuth(<DynamicPricingPage />, {
@@ -85,6 +87,7 @@ describe('Enterprise Dashboard & Dynamic Pricing UI', () => {
     });
 
     expect(await screen.findByText(/HN-HP/)).toBeInTheDocument();
+    expect(await screen.findByRole('option',{name:/A-B/})).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /phê duyệt giá/i })).not.toBeInTheDocument();
   });
 });
