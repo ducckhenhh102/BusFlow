@@ -33,6 +33,16 @@ interface CrewDraftItem {
   nhiemVu: string;
 }
 
+interface StaffOption {
+  maNhanVien: string;
+  hoTen: string;
+  chucVu: string;
+  soDienThoai?: string | null;
+  hangBangLai?: string | null;
+  trangThaiNhanSu?: string;
+  nguoiDung?: { tenDangNhap?: string | null } | null;
+}
+
 export default function SchedulesPage() {
   const qc = useQueryClient();
   const [errorMsg, setErrorMsg] = useState('');
@@ -62,6 +72,27 @@ export default function SchedulesPage() {
   const { data: vehicles = [] } = useQuery<{ maXe: string; bienSo: string }[]>({
     queryKey: ['vehicles'],
     queryFn: async () => (await apiClient.get('/api/v1/vehicles')).data,
+  });
+
+  const { data: staffList = [] } = useQuery<StaffOption[]>({
+    queryKey: ['hr-staff'],
+    queryFn: async () => (await apiClient.get('/api/v1/hr/staff')).data,
+  });
+
+  const eligibleCrew = staffList.filter(
+    (s) => s.trangThaiNhanSu !== 'NGHI_VIEC' && (s.chucVu === 'TAI_XE' || s.chucVu === 'PHU_XE'),
+  );
+
+  const normalizedCrewSearch = crewForm.maNhanVien.trim().toLowerCase();
+  const filteredCrewOptions = eligibleCrew.filter((s) => {
+    if (!normalizedCrewSearch) return true;
+    return (
+      s.maNhanVien.toLowerCase().includes(normalizedCrewSearch) ||
+      s.hoTen.toLowerCase().includes(normalizedCrewSearch) ||
+      (s.soDienThoai ?? '').toLowerCase().includes(normalizedCrewSearch) ||
+      (s.nguoiDung?.tenDangNhap ?? '').toLowerCase().includes(normalizedCrewSearch) ||
+      (s.hangBangLai ?? '').toLowerCase().includes(normalizedCrewSearch)
+    );
   });
 
   const createMutation = useMutation({
@@ -184,28 +215,61 @@ export default function SchedulesPage() {
     }
   };
 
+  const addStaffToDraft = (staff: StaffOption, roleOverride?: string) => {
+    if (crewDraft.some((m) => m.maNhanVien === staff.maNhanVien)) {
+      setCrewError('Nhân viên đã có trong danh sách phân công của chuyến này');
+      return;
+    }
+    const nhiemVu =
+      roleOverride ||
+      (staff.chucVu === 'PHU_XE'
+        ? 'PHU_XE'
+        : crewDraft.some((m) => m.nhiemVu === 'TAI_XE_CHINH')
+          ? 'TAI_XE_PHU'
+          : crewForm.nhiemVu === 'PHU_XE'
+            ? 'TAI_XE_CHINH'
+            : crewForm.nhiemVu);
+    setCrewError('');
+    setCrewDraft([...crewDraft, { maNhanVien: staff.maNhanVien, hoTen: staff.hoTen, nhiemVu }]);
+    setCrewForm({ maNhanVien: '', nhiemVu: crewForm.nhiemVu });
+  };
+
   const addDraftMember = () => {
-    const id = crewForm.maNhanVien.trim();
-    if (!id) return;
+    const raw = crewForm.maNhanVien.trim();
+    if (!raw) return;
+    const exactMatch = eligibleCrew.find(
+      (s) =>
+        s.maNhanVien.toLowerCase() === raw.toLowerCase() ||
+        (s.nguoiDung?.tenDangNhap ?? '').toLowerCase() === raw.toLowerCase(),
+    );
+    const id = exactMatch?.maNhanVien ?? raw;
     if (crewDraft.some((m) => m.maNhanVien === id)) {
       setCrewError('Nhân viên đã có trong danh sách phân công của chuyến này');
       return;
     }
     setCrewError('');
-    setCrewDraft([...crewDraft, { maNhanVien: id, nhiemVu: crewForm.nhiemVu }]);
+    setCrewDraft([...crewDraft, { maNhanVien: id, hoTen: exactMatch?.hoTen, nhiemVu: crewForm.nhiemVu }]);
     setCrewForm({ maNhanVien: '', nhiemVu: crewForm.nhiemVu });
   };
 
   const submitCrew = () => {
     if (!crewTripId || crewMutation.isPending || isReloadingCrew) return;
-    const pendingId = crewForm.maNhanVien.trim();
+    const rawPending = crewForm.maNhanVien.trim();
+    const matchedPending = rawPending
+      ? eligibleCrew.find(
+          (s) =>
+            s.maNhanVien.toLowerCase() === rawPending.toLowerCase() ||
+            (s.nguoiDung?.tenDangNhap ?? '').toLowerCase() === rawPending.toLowerCase(),
+        )
+      : undefined;
+    const pendingId = matchedPending?.maNhanVien ?? rawPending;
     const finalList = [...crewDraft];
     if (pendingId) {
       if (finalList.some((m) => m.maNhanVien === pendingId)) {
         setCrewError('Nhân viên đã có trong danh sách phân công của chuyến này');
         return;
       }
-      finalList.push({ maNhanVien: pendingId, nhiemVu: crewForm.nhiemVu });
+      finalList.push({ maNhanVien: pendingId, hoTen: matchedPending?.hoTen, nhiemVu: crewForm.nhiemVu });
     }
     if (finalList.length === 0) {
       setCrewError('Danh sách phân công phải có ít nhất 1 nhân viên');
@@ -299,16 +363,91 @@ export default function SchedulesPage() {
               ))}
             </div>
           )}
-          <div className="space-y-2">
-            <input placeholder="Mã nhân viên (UUID)" className="w-full border rounded px-3 py-1.5 text-sm" value={crewForm.maNhanVien} onChange={(e) => setCrewForm({ ...crewForm, maNhanVien: e.target.value })} />
+          <div className="space-y-2.5">
+            <input
+              aria-label="Tìm hoặc nhập mã nhân viên"
+              placeholder="Tìm theo tên, SĐT, mã tài xế (UUID)..."
+              className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
+              value={crewForm.maNhanVien}
+              onChange={(e) => setCrewForm({ ...crewForm, maNhanVien: e.target.value })}
+            />
             <div className="flex gap-2">
-              <select className="flex-1 border rounded px-3 py-1.5 text-sm" value={crewForm.nhiemVu} onChange={(e) => setCrewForm({ ...crewForm, nhiemVu: e.target.value })}>
-                <option value="TAI_XE_CHINH">TAI_XE_CHINH</option>
-                <option value="TAI_XE_PHU">TAI_XE_PHU</option>
-                <option value="PHU_XE">PHU_XE</option>
+              <select
+                aria-label="Nhiệm vụ kíp lái"
+                className="flex-1 border border-slate-200 rounded-xl px-3 py-2 text-sm bg-white"
+                value={crewForm.nhiemVu}
+                onChange={(e) => setCrewForm({ ...crewForm, nhiemVu: e.target.value })}
+              >
+                <option value="TAI_XE_CHINH">TAI_XE_CHINH (Tài xế chính)</option>
+                <option value="TAI_XE_PHU">TAI_XE_PHU (Tài xế phụ)</option>
+                <option value="PHU_XE">PHU_XE (Phụ xe)</option>
               </select>
               <Button type="button" variant="secondary" onClick={addDraftMember}>Thêm vào danh sách</Button>
             </div>
+
+            {eligibleCrew.length > 0 && (
+              <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
+                <div className="px-3 py-1.5 bg-slate-50 border-b border-slate-100 text-[11px] font-semibold text-slate-500 flex items-center justify-between">
+                  <span>Chọn nhanh tài xế / phụ xe ({filteredCrewOptions.length})</span>
+                  {normalizedCrewSearch && (
+                    <button
+                      type="button"
+                      className="text-sky-600 hover:underline font-medium"
+                      onClick={() => setCrewForm({ ...crewForm, maNhanVien: '' })}
+                    >
+                      Xóa tìm kiếm
+                    </button>
+                  )}
+                </div>
+                <div className="max-h-48 overflow-y-auto divide-y divide-slate-100">
+                  {filteredCrewOptions.length === 0 ? (
+                    <div className="px-3 py-4 text-center text-xs text-slate-400">
+                      Không tìm thấy tài xế khớp với &ldquo;{crewForm.maNhanVien.trim()}&rdquo;
+                    </div>
+                  ) : (
+                    filteredCrewOptions.map((s) => {
+                      const alreadyAdded = crewDraft.some((m) => m.maNhanVien === s.maNhanVien);
+                      return (
+                        <div
+                          key={s.maNhanVien}
+                          className="px-3 py-2 flex items-center justify-between gap-2 text-xs hover:bg-sky-50/50 transition-colors"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-semibold text-slate-900 truncate">{s.hoTen}</span>
+                              <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">
+                                {s.chucVu === 'TAI_XE' ? 'Tài xế' : 'Phụ xe'}
+                              </span>
+                              {s.hangBangLai && (
+                                <span className="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 text-[10px] font-semibold">
+                                  Bằng {s.hangBangLai}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-slate-500 font-mono truncate mt-0.5">
+                              {s.maNhanVien.slice(0, 8)}…{s.soDienThoai ? ` • ${s.soDienThoai}` : ''}
+                            </div>
+                          </div>
+                          {alreadyAdded ? (
+                            <span className="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-[11px] font-semibold shrink-0">
+                              Đã chọn
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => addStaffToDraft(s)}
+                              className="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-semibold shrink-0 transition-colors"
+                            >
+                              + Chọn
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            )}
           </div>
           <Button onClick={submitCrew} disabled={crewMutation.isPending || isReloadingCrew}>Xác nhận phân công</Button>
         </div>
