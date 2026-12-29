@@ -43,8 +43,11 @@ interface StaffOption {
   nguoiDung?: { tenDangNhap?: string | null } | null;
 }
 
+type ScheduleTab = 'OPEN' | 'RUNNING' | 'COMPLETED';
+
 export default function SchedulesPage() {
   const qc = useQueryClient();
+  const [activeTab, setActiveTab] = useState<ScheduleTab>('OPEN');
   const [errorMsg, setErrorMsg] = useState('');
   const [crewError, setCrewError] = useState('');
   const [hasVersionConflict, setHasVersionConflict] = useState(false);
@@ -280,16 +283,90 @@ export default function SchedulesPage() {
     });
   };
 
+  const openSchedules = schedules.filter(
+    (s) => s.trangThai === 'MO_BAN' || s.trangThai === 'SAN_SANG' || s.trangThai === 'NHAP',
+  );
+  const runningSchedules = schedules.filter((s) => s.trangThai === 'DANG_CHAY');
+  const completedSchedules = schedules.filter(
+    (s) => s.trangThai === 'HOAN_THANH' || s.trangThai === 'DA_HUY',
+  );
+
+  const visibleSchedules =
+    activeTab === 'OPEN'
+      ? openSchedules
+      : activeTab === 'RUNNING'
+        ? runningSchedules
+        : completedSchedules;
+
+  const tabs: { id: ScheduleTab; label: string; count: number; activeClass: string }[] = [
+    {
+      id: 'OPEN',
+      label: 'Đang mở bán',
+      count: openSchedules.length,
+      activeClass: 'bg-sky-600 text-white border-sky-600',
+    },
+    {
+      id: 'RUNNING',
+      label: 'Đang chạy',
+      count: runningSchedules.length,
+      activeClass: 'bg-amber-600 text-white border-amber-600',
+    },
+    {
+      id: 'COMPLETED',
+      label: 'Đã hoàn thành',
+      count: completedSchedules.length,
+      activeClass: 'bg-slate-700 text-white border-slate-700',
+    },
+  ];
+
+  const getStatusTone = (trangThai: string): 'success' | 'warning' | 'danger' | 'neutral' => {
+    if (trangThai === 'MO_BAN') return 'success';
+    if (trangThai === 'DANG_CHAY' || trangThai === 'SAN_SANG') return 'warning';
+    if (trangThai === 'DA_HUY') return 'danger';
+    return 'neutral';
+  };
+
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-bold text-slate-900">Lịch chạy & Phân công kíp lái</h2>
         <Button onClick={() => setOpenCreate(true)}>Tạo chuyến</Button>
       </div>
+
+      {/* 3 STATUS TABS */}
+      <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Lọc lịch chạy theo trạng thái">
+        {tabs.map((tab) => {
+          const isSelected = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={isSelected}
+              onClick={() => setActiveTab(tab.id)}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl border text-xs font-semibold transition-all ${
+                isSelected
+                  ? `${tab.activeClass} shadow-xs`
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-slate-900'
+              }`}
+            >
+              <span>{tab.label}</span>
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${
+                  isSelected ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+                }`}
+              >
+                {tab.count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
       {errorMsg && <div className="p-3 rounded bg-red-50 border border-red-200 text-sm text-red-700">{errorMsg}</div>}
       <DataTable
         rowKey={(s) => s.maChuyen}
-        rows={schedules}
+        rows={visibleSchedules}
         columns={[
           { header: 'Tuyến', render: (s) => s.tuyen?.maTuyenCode ?? '-' },
           { header: 'Xe', render: (s) => s.xe?.bienSo ?? '-' },
@@ -299,15 +376,18 @@ export default function SchedulesPage() {
             header: 'Kíp lái',
             render: (s) => s.phanCongs?.map((p) => `${p.nhanVien?.hoTen ?? p.maNhanVien} (${p.nhiemVu})`).join(', ') || 'Chưa phân công',
           },
-          { header: 'Trạng thái', render: (s) => <StatusBadge label={s.trangThai} tone="success" /> },
+          { header: 'Trạng thái', render: (s) => <StatusBadge label={s.trangThai} tone={getStatusTone(s.trangThai)} /> },
           {
             header: 'Thao tác',
-            render: (s) => (
-              <div className="flex gap-2">
-                <Button variant="secondary" onClick={() => openCrewModal(s)}>Phân công</Button>
-                <Button variant="secondary" onClick={() => setSwapTripId(s.maChuyen)}>Đổi xe</Button>
-              </div>
-            ),
+            render: (s) =>
+              s.trangThai === 'HOAN_THANH' || s.trangThai === 'DA_HUY' ? (
+                <span className="text-xs text-slate-400 italic">Đã kết thúc</span>
+              ) : (
+                <div className="flex gap-2">
+                  <Button variant="secondary" onClick={() => openCrewModal(s)}>Phân công</Button>
+                  <Button variant="secondary" onClick={() => setSwapTripId(s.maChuyen)}>Đổi xe</Button>
+                </div>
+              ),
           },
         ]}
       />
