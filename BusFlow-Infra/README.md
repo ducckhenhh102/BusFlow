@@ -26,7 +26,9 @@ make -C BusFlow-Infra backup
 make -C BusFlow-Infra restore-drill
 ```
 
-## Production Deployment
+## Production Deployment & TLS Termination
+
+Production Nginx (`BusFlow-Infra/nginx/gateway.prod.conf`) terminates TLS on port `443` (`TLSv1.2`/`TLSv1.3`) using certificates mounted at `/etc/nginx/certs/{fullchain.pem,privkey.pem}` via `TLS_CERTS_DIR` (never commit private keys to Git). Port `80` serves `/health` and redirects all other traffic with `301` to HTTPS.
 
 Validate merged production Compose config:
 

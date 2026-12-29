@@ -98,6 +98,7 @@ services:
   api:
     build:
       context: ../BusFlow-Backend
+      target: development
     restart: unless-stopped
     env_file:
       - .env
