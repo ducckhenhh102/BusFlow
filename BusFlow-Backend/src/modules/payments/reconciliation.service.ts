@@ -18,6 +18,7 @@ import {
   PAYMENT_GATEWAY_ADAPTER,
   PaymentGatewayAdapter,
 } from './payment-gateway.adapter';
+import { getDatabaseNow, getRefundStaleLeaseSeconds } from './refund-recovery.util';
 
 @Injectable()
 export class ReconciliationService {
@@ -69,6 +70,7 @@ export class ReconciliationService {
       maGiaoDich: string;
       soTien: number;
       idempotencyKey: string;
+      claimVersion: number;
     };
 
     try {
@@ -91,7 +93,11 @@ export class ReconciliationService {
 
         // Lock all DOI_SOAT payment rows in deterministic order to serialize multi-instance callers
         let selectedPayment: (typeof datVe.thanhToans)[number] | null = null;
-        let existingFailedRow: { maHoanTien: string; maYeuCauHoan: string | null } | null = null;
+        let existingFailedRow: {
+          maHoanTien: string;
+          maYeuCauHoan: string | null;
+          claimVersion: number;
+        } | null = null;
         let anyInFlight = false;
         let anyCompleted = false;
 
@@ -131,7 +137,11 @@ export class ReconciliationService {
           selectedPayment = p;
           const failed = doiSoatRefunds.find((h) => h.trangThai === TrangThaiHoanTien.LOI);
           existingFailedRow = failed
-            ? { maHoanTien: failed.maHoanTien, maYeuCauHoan: failed.maYeuCauHoan }
+            ? {
+                maHoanTien: failed.maHoanTien,
+                maYeuCauHoan: failed.maYeuCauHoan,
+                claimVersion: failed.claimVersion,
+              }
             : null;
           break;
         }
@@ -148,20 +158,29 @@ export class ReconciliationService {
           throw new ConflictException('Không tìm thấy giao dịch thanh toán DOI_SOAT hợp lệ để hoàn tiền');
         }
 
+        const dbNow = await getDatabaseNow(tx);
+        const leaseExpiresAt = new Date(dbNow.getTime() + getRefundStaleLeaseSeconds() * 1000);
         const soTien = Number(selectedPayment.soTien);
         const idempotencyKey = existingFailedRow?.maYeuCauHoan || `doi-soat:${selectedPayment.maThanhToan}`;
 
         let claimedId: string;
+        let claimVersion: number;
         if (existingFailedRow) {
+          claimVersion = existingFailedRow.claimVersion + 1;
           const updated = await tx.hoanTien.updateMany({
             where: {
               maHoanTien: existingFailedRow.maHoanTien,
               trangThai: TrangThaiHoanTien.LOI,
+              claimVersion: existingFailedRow.claimVersion,
             },
             data: {
               trangThai: TrangThaiHoanTien.CHO_HOAN,
               maYeuCauHoan: idempotencyKey,
               lyDoLoi: null,
+              processingStartedAt: dbNow,
+              leaseExpiresAt,
+              claimVersion,
+              retryCount: { increment: 1 },
             },
           });
           if (updated.count !== 1) {
@@ -169,6 +188,7 @@ export class ReconciliationService {
           }
           claimedId = existingFailedRow.maHoanTien;
         } else {
+          claimVersion = 1;
           const created = await tx.hoanTien.create({
             data: {
               maDatVe: datVe.maDatVe,
@@ -178,6 +198,9 @@ export class ReconciliationService {
               maYeuCauHoan: idempotencyKey,
               soTien,
               trangThai: TrangThaiHoanTien.CHO_HOAN,
+              processingStartedAt: dbNow,
+              leaseExpiresAt,
+              claimVersion,
             },
           });
           claimedId = created.maHoanTien;
@@ -189,6 +212,7 @@ export class ReconciliationService {
           maGiaoDich: selectedPayment.maGiaoDich,
           soTien,
           idempotencyKey,
+          claimVersion,
         };
       });
     } catch (err) {
@@ -211,8 +235,12 @@ export class ReconciliationService {
       // Timeout / network / crash uncertainty: DO NOT mark LOI automatically — keep CHO_HOAN for inquiry/reconciliation
       const reason = `TIMEOUT_OR_UNKNOWN: ${(err as Error).message}`;
       await this.prisma.hoanTien.updateMany({
-        where: { maHoanTien: claim.maHoanTien, trangThai: TrangThaiHoanTien.CHO_HOAN },
-        data: { lyDoLoi: reason },
+        where: {
+          maHoanTien: claim.maHoanTien,
+          trangThai: TrangThaiHoanTien.CHO_HOAN,
+          claimVersion: claim.claimVersion,
+        },
+        data: { lyDoLoi: reason, leaseExpiresAt: null },
       });
       await this.audit.record({
         maNguoiDung: actorId,
@@ -224,6 +252,7 @@ export class ReconciliationService {
           maThanhToan: claim.maThanhToan,
           idempotencyKey: claim.idempotencyKey,
           soTien: claim.soTien,
+          claimVersion: claim.claimVersion,
           reason,
         },
       });
@@ -235,13 +264,18 @@ export class ReconciliationService {
       );
     }
 
-    // Phase 3: Conditional state finalization
-    await this.prisma.hoanTien.updateMany({
-      where: { maHoanTien: claim.maHoanTien, trangThai: TrangThaiHoanTien.CHO_HOAN },
+    // Phase 3: Fenced conditional state finalization (stale worker cannot overwrite newer recovery)
+    const finalized = await this.prisma.hoanTien.updateMany({
+      where: {
+        maHoanTien: claim.maHoanTien,
+        trangThai: TrangThaiHoanTien.CHO_HOAN,
+        claimVersion: claim.claimVersion,
+      },
       data: {
         maGiaoDichHoan: gw.status === 'LOI' ? null : gw.maGiaoDichHoan,
         trangThai: gw.status as TrangThaiHoanTien,
         lyDoLoi: gw.status === 'LOI' ? 'Lỗi hoàn tiền DOI_SOAT từ cổng thanh toán' : null,
+        leaseExpiresAt: gw.status === 'CHO_HOAN' ? undefined : null,
       },
     });
     const updated = await this.prisma.hoanTien.findUniqueOrThrow({
@@ -250,7 +284,10 @@ export class ReconciliationService {
 
     await this.audit.record({
       maNguoiDung: actorId,
-      hanhDong: 'RECONCILE_DOI_SOAT_REFUND',
+      hanhDong:
+        finalized.count === 1
+          ? 'RECONCILE_DOI_SOAT_REFUND'
+          : 'RECONCILE_DOI_SOAT_REFUND_STALE_FENCED',
       doiTuong: 'HoanTien',
       maDoiTuong: updated.maHoanTien,
       duLieuMoi: {
@@ -260,6 +297,8 @@ export class ReconciliationService {
         loaiHoan: updated.loaiHoan,
         soTien: claim.soTien,
         trangThai: updated.trangThai,
+        claimVersion: claim.claimVersion,
+        fenced: finalized.count !== 1,
         lyDo,
       },
     });

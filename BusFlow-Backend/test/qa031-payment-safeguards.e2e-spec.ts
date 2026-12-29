@@ -26,6 +26,7 @@ function baseProdEnv(overrides: Partial<AppEnv> = {}): AppEnv {
     PAYMENT_MERCHANT_ID: 'MERCHANT_001',
     PAYMENT_API_KEY: 'live-api-key-value',
     PAYMENT_API_URL: 'https://pay.vnpay.vn/vpcpay.html',
+    REFUND_STALE_LEASE_SECONDS: 300,
     ...overrides,
   };
 }

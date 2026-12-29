@@ -33,6 +33,7 @@ const envSchema = z.object({
   PAYMENT_MERCHANT_ID: z.string().optional().default(''),
   PAYMENT_API_KEY: z.string().optional().default(''),
   PAYMENT_API_URL: z.string().optional().default(''),
+  REFUND_STALE_LEASE_SECONDS: z.coerce.number().int().min(1).max(86400).default(300),
 });
 
 export type AppEnv = z.infer<typeof envSchema> & {

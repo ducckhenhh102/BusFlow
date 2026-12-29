@@ -550,21 +550,26 @@ model YeuCauDoiHuy {
 }
 
 model HoanTien {
-  maHoanTien       String            @id @default(uuid()) @map("ma_hoan_tien") @db.Uuid
-  maDatVe          String            @map("ma_dat_ve") @db.Uuid
-  maYeuCau         String?           @map("ma_yeu_cau") @db.Uuid
-  maThanhToan      String            @map("ma_thanh_toan") @db.Uuid
-  loaiHoan         LoaiHoanTien      @map("loai_hoan")
-  maYeuCauHoan     String?           @unique @map("ma_yeu_cau_hoan") @db.VarChar(128)
-  maGiaoDichHoan   String?           @unique @map("ma_giao_dich_hoan") @db.VarChar(128)
-  soTien           Decimal           @map("so_tien") @db.Decimal(12, 2)
-  trangThai        TrangThaiHoanTien @default(CHO_HOAN) @map("trang_thai")
-  lyDoLoi          String?           @map("ly_do_loi") @db.Text
-  thoiGianCapNhat  DateTime          @default(now()) @updatedAt @map("thoi_gian_cap_nhat") @db.Timestamptz
+  maHoanTien          String            @id @default(uuid()) @map("ma_hoan_tien") @db.Uuid
+  maDatVe             String            @map("ma_dat_ve") @db.Uuid
+  maYeuCau            String?           @map("ma_yeu_cau") @db.Uuid
+  maThanhToan         String            @map("ma_thanh_toan") @db.Uuid
+  loaiHoan            LoaiHoanTien      @map("loai_hoan")
+  maYeuCauHoan        String?           @unique @map("ma_yeu_cau_hoan") @db.VarChar(128)
+  maGiaoDichHoan      String?           @unique @map("ma_giao_dich_hoan") @db.VarChar(128)
+  soTien              Decimal           @map("so_tien") @db.Decimal(12, 2)
+  trangThai           TrangThaiHoanTien @default(CHO_HOAN) @map("trang_thai")
+  lyDoLoi             String?           @map("ly_do_loi") @db.Text
+  processingStartedAt DateTime?         @map("processing_started_at") @db.Timestamptz
+  leaseExpiresAt      DateTime?         @map("lease_expires_at") @db.Timestamptz
+  claimVersion        Int               @default(0) @map("claim_version")
+  retryCount          Int               @default(0) @map("retry_count")
+  lastInquiryAt       DateTime?         @map("last_inquiry_at") @db.Timestamptz
+  thoiGianCapNhat     DateTime          @default(now()) @updatedAt @map("thoi_gian_cap_nhat") @db.Timestamptz
 
-  datVe            DatVe             @relation(fields: [maDatVe], references: [maDatVe])
-  yeuCau           YeuCauDoiHuy?     @relation(fields: [maYeuCau], references: [maYeuCau])
-  thanhToan        ThanhToan         @relation(fields: [maThanhToan], references: [maThanhToan])
+  datVe               DatVe             @relation(fields: [maDatVe], references: [maDatVe])
+  yeuCau              YeuCauDoiHuy?     @relation(fields: [maYeuCau], references: [maYeuCau])
+  thanhToan           ThanhToan         @relation(fields: [maThanhToan], references: [maThanhToan])
 
   @@map("hoan_tien")
 }
