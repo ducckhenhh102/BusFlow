@@ -1,5 +1,6 @@
 services:
   postgres:
+    ports: !reset []
     command:
       - "postgres"
       - "-c"
@@ -17,14 +18,26 @@ services:
       - pgwal:/var/lib/postgresql/wal_archive
       - ./postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
 
+  redis:
+    ports: !reset []
+
+  rabbitmq:
+    ports: !reset []
+
+  minio:
+    ports: !reset []
+
   api:
     image: ghcr.io/${GHCR_OWNER:-ducckhenhh102}/busflow-backend:${IMAGE_TAG:-latest}
     build: !reset null
+    ports: !reset []
     env_file: !reset []
     volumes: !reset []
     command: ["sh", "-c", "npx prisma migrate deploy && node dist/main.js"]
     environment:
       NODE_ENV: production
+      PAYMENT_MODE: ${PAYMENT_MODE:-live}
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-VNPAY}
       DATABASE_URL: ${DATABASE_URL}
       DATABASE_READ_URL: ${DATABASE_READ_URL:-${DATABASE_URL}}
       REDIS_URL: ${REDIS_URL}
@@ -38,20 +51,26 @@ services:
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
       QR_HMAC_SECRET: ${QR_HMAC_SECRET}
       PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET}
+      PAYMENT_MERCHANT_ID: ${PAYMENT_MERCHANT_ID:-}
+      PAYMENT_API_KEY: ${PAYMENT_API_KEY:-}
+      PAYMENT_API_URL: ${PAYMENT_API_URL:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://tempo:4318}
       OTEL_SERVICE_NAME: busflow-backend
 
   frontend-user:
     image: ghcr.io/${GHCR_OWNER:-ducckhenhh102}/busflow-frontend-user:${IMAGE_TAG:-latest}
     build: !reset null
+    ports: !reset []
 
   frontend-admin:
     image: ghcr.io/${GHCR_OWNER:-ducckhenhh102}/busflow-frontend-admin:${IMAGE_TAG:-latest}
     build: !reset null
+    ports: !reset []
 
   landing:
     image: ghcr.io/${GHCR_OWNER:-ducckhenhh102}/busflow-landing:${IMAGE_TAG:-latest}
     build: !reset null
+    ports: !reset []
 
   gateway:
     ports:
