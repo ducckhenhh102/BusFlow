@@ -43,7 +43,7 @@ export default async function HomePage() {
             <nav className="bf-nav-links">
               <a href="#tuyen-duong" className="bf-nav-link">Tuyến phổ biến</a>
               <a href="#dich-vu" className="bf-nav-link">Tiện ích</a>
-              <a href="/admin/" className="bf-nav-link">Quản trị</a>
+              <a href="/app/my-tickets" className="bf-nav-link">Tra cứu vé</a>
               <a href="/app/" className="bf-btn-primary">Đặt vé ngay</a>
             </nav>
           </header>
@@ -244,7 +244,7 @@ export default async function HomePage() {
           </div>
           <div style={{ display: 'flex', gap: 22, fontSize: 13, fontWeight: 500 }}>
             <a href="/app/" style={{ color: '#475569', textDecoration: 'none' }}>Đặt vé trực tuyến</a>
-            <a href="/admin/" style={{ color: '#475569', textDecoration: 'none' }}>Cổng quản trị</a>
+            <a href="/app/my-tickets" style={{ color: '#475569', textDecoration: 'none' }}>Tra cứu vé</a>
             <span style={{ color: '#0284c7', fontWeight: 600 }}>Tổng đài: 1900 6067</span>
           </div>
         </div>
