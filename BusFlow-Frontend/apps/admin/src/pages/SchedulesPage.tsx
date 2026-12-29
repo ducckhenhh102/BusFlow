@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   apiClient,
@@ -9,6 +9,7 @@ import {
   StatusBadge,
   vietnamInputToIso,
 } from '@busflow/ui';
+import { RouteFilterBar } from '../components/RouteFilterBar';
 
 interface CrewMemberRow {
   maNhanVien: string;
@@ -48,6 +49,7 @@ type ScheduleTab = 'OPEN' | 'RUNNING' | 'COMPLETED';
 export default function SchedulesPage() {
   const qc = useQueryClient();
   const [activeTab, setActiveTab] = useState<ScheduleTab>('OPEN');
+  const [routeFilter, setRouteFilter] = useState('ALL');
   const [errorMsg, setErrorMsg] = useState('');
   const [crewError, setCrewError] = useState('');
   const [hasVersionConflict, setHasVersionConflict] = useState(false);
@@ -291,12 +293,34 @@ export default function SchedulesPage() {
     (s) => s.trangThai === 'HOAN_THANH' || s.trangThai === 'DA_HUY',
   );
 
-  const visibleSchedules =
+  const tabSchedules =
     activeTab === 'OPEN'
       ? openSchedules
       : activeTab === 'RUNNING'
         ? runningSchedules
         : completedSchedules;
+
+  const routeCounts = useMemo(() => {
+    const map: Record<string, number> = {};
+    tabSchedules.forEach((s) => {
+      const code = s.tuyen?.maTuyenCode;
+      if (code) map[code] = (map[code] ?? 0) + 1;
+    });
+    return map;
+  }, [tabSchedules]);
+
+  const routeCodes = useMemo(() => {
+    const all = new Set<string>();
+    schedules.forEach((s) => {
+      if (s.tuyen?.maTuyenCode) all.add(s.tuyen.maTuyenCode);
+    });
+    return Array.from(all).sort();
+  }, [schedules]);
+
+  const visibleSchedules =
+    routeFilter === 'ALL'
+      ? tabSchedules
+      : tabSchedules.filter((s) => s.tuyen?.maTuyenCode === routeFilter);
 
   const tabs: { id: ScheduleTab; label: string; count: number; activeClass: string }[] = [
     {
@@ -362,6 +386,15 @@ export default function SchedulesPage() {
           );
         })}
       </div>
+
+      {/* ROUTE FILTER PILLS */}
+      <RouteFilterBar
+        routeCodes={routeCodes}
+        selected={routeFilter}
+        onSelect={setRouteFilter}
+        counts={routeCounts}
+        totalCount={tabSchedules.length}
+      />
 
       {errorMsg && <div className="p-3 rounded bg-red-50 border border-red-200 text-sm text-red-700">{errorMsg}</div>}
       <DataTable

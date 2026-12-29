@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { apiClient, Button, formatVietnamDateTime } from '@busflow/ui';
+import { RouteFilterBar } from '../components/RouteFilterBar';
 
 export function CounterBookingPage() {
+  const [routeFilter, setRouteFilter] = useState('ALL');
   const [maChuyen, setMaChuyen] = useState('');
   const [maTramLen, setMaTramLen] = useState('');
   const [maTramXuong, setMaTramXuong] = useState('');
@@ -29,15 +31,31 @@ export function CounterBookingPage() {
     [schedules],
   );
 
+  const routeCounts = useMemo(() => {
+    const map: Record<string, number> = {};
+    bookableTrips.forEach((t) => {
+      const code = t.tuyen?.maTuyenCode;
+      if (code) map[code] = (map[code] ?? 0) + 1;
+    });
+    return map;
+  }, [bookableTrips]);
+
+  const routeCodes = useMemo(() => Object.keys(routeCounts).sort(), [routeCounts]);
+
+  const filteredTrips = useMemo(
+    () => (routeFilter === 'ALL' ? bookableTrips : bookableTrips.filter((t) => t.tuyen?.maTuyenCode === routeFilter)),
+    [bookableTrips, routeFilter],
+  );
+
   useEffect(() => {
-    if (!maChuyen && bookableTrips.length > 0) {
-      setMaChuyen(bookableTrips[0].maChuyen);
+    if (filteredTrips.length > 0 && !filteredTrips.some((t) => t.maChuyen === maChuyen)) {
+      setMaChuyen(filteredTrips[0].maChuyen);
     }
-  }, [bookableTrips, maChuyen]);
+  }, [filteredTrips, maChuyen]);
 
   const selectedTrip = useMemo(
-    () => bookableTrips.find((t) => t.maChuyen === maChuyen) || null,
-    [bookableTrips, maChuyen],
+    () => filteredTrips.find((t) => t.maChuyen === maChuyen) || null,
+    [filteredTrips, maChuyen],
   );
 
   const routeStops = useMemo(() => {
@@ -110,6 +128,13 @@ export function CounterBookingPage() {
         </div>
 
         <div className="space-y-3">
+          <RouteFilterBar
+            routeCodes={routeCodes}
+            selected={routeFilter}
+            onSelect={setRouteFilter}
+            counts={routeCounts}
+            totalCount={bookableTrips.length}
+          />
           <div>
             <label className="block text-xs font-semibold text-slate-600 mb-1.5">Chuyến xe đang mở bán</label>
             <select
@@ -117,10 +142,10 @@ export function CounterBookingPage() {
               value={maChuyen}
               onChange={(e) => setMaChuyen(e.target.value)}
             >
-              {bookableTrips.length === 0 ? (
+              {filteredTrips.length === 0 ? (
                 <option value="">Chưa có chuyến nào mở bán</option>
               ) : (
-                bookableTrips.map((t) => (
+                filteredTrips.map((t) => (
                   <option key={t.maChuyen} value={t.maChuyen}>
                     {t.tuyen?.maTuyenCode} ({t.tuyen?.benDi} → {t.tuyen?.benDen}) ·{' '}
                     {t.gioKhoiHanh ? formatVietnamDateTime(t.gioKhoiHanh) : ''} · {t.xe?.bienSo}

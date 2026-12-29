@@ -1,9 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient, Button, formatVietnamDateTime } from '@busflow/ui';
+import { RouteFilterBar } from '../components/RouteFilterBar';
 
 export function CargoPage() {
   const qc = useQueryClient();
+  const [routeFilter, setRouteFilter] = useState('ALL');
   const [form, setForm] = useState({
     maChuyen: '',
     nguoiGui: '',
@@ -25,11 +27,27 @@ export function CargoPage() {
     queryFn: async () => (await apiClient.get('/api/v1/schedules')).data,
   });
 
+  const routeCounts = useMemo(() => {
+    const map: Record<string, number> = {};
+    schedules.forEach((t) => {
+      const code = t.tuyen?.maTuyenCode;
+      if (code) map[code] = (map[code] ?? 0) + 1;
+    });
+    return map;
+  }, [schedules]);
+
+  const routeCodes = useMemo(() => Object.keys(routeCounts).sort(), [routeCounts]);
+
+  const filteredSchedules = useMemo(
+    () => (routeFilter === 'ALL' ? schedules : schedules.filter((t) => t.tuyen?.maTuyenCode === routeFilter)),
+    [schedules, routeFilter],
+  );
+
   useEffect(() => {
-    if (!form.maChuyen && schedules.length > 0) {
-      setForm((prev) => ({ ...prev, maChuyen: schedules[0].maChuyen }));
+    if (filteredSchedules.length > 0 && !filteredSchedules.some((t) => t.maChuyen === form.maChuyen)) {
+      setForm((prev) => ({ ...prev, maChuyen: filteredSchedules[0].maChuyen }));
     }
-  }, [schedules, form.maChuyen]);
+  }, [filteredSchedules, form.maChuyen]);
 
   const createMutation = useMutation({
     mutationFn: async () => (await apiClient.post('/api/v1/cargo', form)).data,
@@ -61,11 +79,18 @@ export function CargoPage() {
           </div>
         )}
         <div className="space-y-3">
+          <RouteFilterBar
+            routeCodes={routeCodes}
+            selected={routeFilter}
+            onSelect={setRouteFilter}
+            counts={routeCounts}
+            totalCount={schedules.length}
+          />
           <select className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500" value={form.maChuyen} onChange={(e) => setForm({ ...form, maChuyen: e.target.value })}>
-            {schedules.length === 0 ? (
+            {filteredSchedules.length === 0 ? (
               <option value="">Chọn chuyến xe</option>
             ) : (
-              schedules.map((t: any) => (
+              filteredSchedules.map((t: any) => (
                 <option key={t.maChuyen} value={t.maChuyen}>
                   {t.tuyen?.maTuyenCode} · {t.gioKhoiHanh ? formatVietnamDateTime(t.gioKhoiHanh) : ''} · {t.xe?.bienSo}
                 </option>

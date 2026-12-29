@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Camera, CameraOff, CheckCircle2, QrCode, XCircle } from 'lucide-react';
 import jsQR from 'jsqr';
 import { apiClient, Button, Modal, StatusBadge, formatVietnamDateTime } from '@busflow/ui';
+import { RouteFilterBar } from '../components/RouteFilterBar';
 
 interface ScanResult {
   ketQua: 'HOP_LE' | 'DA_SU_DUNG' | 'SAI_CHUYEN' | 'CHUA_THANH_TOAN' | 'DA_HUY' | 'KHONG_HOP_LE';
@@ -22,6 +23,7 @@ interface ScanResult {
 
 export function DriverPwaScannerPage() {
   const qc = useQueryClient();
+  const [routeFilter, setRouteFilter] = useState('ALL');
   const [selectedTripId, setSelectedTripId] = useState('');
   const [qrInput, setQrInput] = useState('');
   const [scanResult, setScanResult] = useState<ScanResult | null>(null);
@@ -42,8 +44,27 @@ export function DriverPwaScannerPage() {
     queryFn: async () => (await apiClient.get('/api/v1/boarding/my-trips')).data,
   });
 
-  const activeTripId = selectedTripId || trips[0]?.maChuyen || '';
-  const activeTrip = trips.find((t) => t.maChuyen === activeTripId);
+  const routeCounts = useMemo(() => {
+    const map: Record<string, number> = {};
+    trips.forEach((t) => {
+      const code = t.tuyen?.maTuyenCode;
+      if (code) map[code] = (map[code] ?? 0) + 1;
+    });
+    return map;
+  }, [trips]);
+
+  const routeCodes = useMemo(() => Object.keys(routeCounts).sort(), [routeCounts]);
+
+  const filteredTrips = useMemo(
+    () => (routeFilter === 'ALL' ? trips : trips.filter((t) => t.tuyen?.maTuyenCode === routeFilter)),
+    [trips, routeFilter],
+  );
+
+  const activeTripId =
+    filteredTrips.some((t) => t.maChuyen === selectedTripId)
+      ? selectedTripId
+      : filteredTrips[0]?.maChuyen || '';
+  const activeTrip = filteredTrips.find((t) => t.maChuyen === activeTripId);
 
   const { data: manifest, refetch: refetchManifest } = useQuery<any>({
     queryKey: ['boarding-manifest', activeTripId],
@@ -210,16 +231,27 @@ export function DriverPwaScannerPage() {
           </div>
         </div>
 
+        <RouteFilterBar
+          routeCodes={routeCodes}
+          selected={routeFilter}
+          onSelect={(code) => {
+            setRouteFilter(code);
+            setSelectedTripId('');
+          }}
+          counts={routeCounts}
+          totalCount={trips.length}
+        />
+
         <select
           aria-label="Chọn chuyến xe"
           className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-medium bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
           value={activeTripId}
           onChange={(e) => setSelectedTripId(e.target.value)}
         >
-          {trips.length === 0 ? (
+          {filteredTrips.length === 0 ? (
             <option value="">Chưa có chuyến xe nào đang mở bán / sẵn sàng</option>
           ) : (
-            trips.map((t) => (
+            filteredTrips.map((t) => (
               <option key={t.maChuyen} value={t.maChuyen}>
                 {t.tuyen?.maTuyenCode || t.maChuyen} — {t.gioKhoiHanh ? formatVietnamDateTime(t.gioKhoiHanh) : ''} ({t.trangThai}
                 {typeof t.soVeDaBan === 'number' ? ` • ${t.soVeDaBan} vé` : ''})
@@ -336,6 +368,7 @@ export function DriverPwaScannerPage() {
                           type="button"
                           onClick={() => {
                             if (scanResult.ve?.maChuyenVe) {
+                              setRouteFilter(scanResult.ve.maTuyenCode || 'ALL');
                               setSelectedTripId(scanResult.ve.maChuyenVe);
                               setScanResult(null);
                             }
