@@ -189,7 +189,7 @@ export function SearchPage() {
           className="absolute inset-0"
           style={{
             background:
-              'linear-gradient(105deg, rgba(7, 46, 84, 0.85) 0%, rgba(0, 90, 176, 0.65) 55%, rgba(14, 116, 144, 0.42) 100%)',
+              'linear-gradient(98deg, rgba(15, 23, 42, 0.68) 0%, rgba(15, 23, 42, 0.42) 55%, rgba(15, 23, 42, 0.16) 100%)',
           }}
         />
         <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 text-white">
@@ -622,8 +622,8 @@ export function SearchPage() {
       {/* OFFERS & TRAVEL ASSURANCE */}
       <section className="max-w-6xl mx-auto px-4 sm:px-6 pt-12 pb-4">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          <div className="rounded-2xl p-6 bg-gradient-to-br from-sky-50 to-blue-50 border border-sky-200/70 space-y-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#0064D2]">
+          <div className="rounded-2xl p-6 bg-[#F8FAFC] border border-slate-200/80 space-y-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#0369A1]">
               Đặt chỗ an toàn
             </span>
             <h3 className="text-base font-extrabold text-slate-900">Chọn đúng giường &amp; ghế 2 tầng</h3>
@@ -631,8 +631,8 @@ export function SearchPage() {
               Sơ đồ ghế cập nhật theo thời gian thực, giữ chỗ chắc chắn trong 10 phút giúp bạn thoải mái thanh toán.
             </p>
           </div>
-          <div className="rounded-2xl p-6 bg-gradient-to-br from-orange-50 to-amber-50 border border-orange-200/70 space-y-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-orange-700">
+          <div className="rounded-2xl p-6 bg-[#F8FAFC] border border-slate-200/80 space-y-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#0369A1]">
               Ưu đãi thành viên
             </span>
             <h3 className="text-base font-extrabold text-slate-900">Tích điểm đổi vé giảm tới 50%</h3>
@@ -640,8 +640,8 @@ export function SearchPage() {
               Tự động tích 1 điểm cho mỗi 100.000đ đặt vé và áp dụng quy đổi trực tiếp ngay tại bước thanh toán.
             </p>
           </div>
-          <div className="rounded-2xl p-6 bg-gradient-to-br from-teal-50 to-emerald-50 border border-teal-200/70 space-y-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-teal-700">
+          <div className="rounded-2xl p-6 bg-[#F8FAFC] border border-slate-200/80 space-y-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#0369A1]">
               Vé điện tử QR
             </span>
             <h3 className="text-base font-extrabold text-slate-900">Lên xe nhanh, đổi hủy dễ dàng</h3>
