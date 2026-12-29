@@ -60,9 +60,9 @@ class ManifestItemDto {
       maVe: json['maVe'] as String? ?? json['maChiTiet'] as String? ?? '',
       soGhe: json['soGhe'] as String? ?? '',
       hoTen: json['hoTen'] as String? ?? 'Hành khách',
-      dienThoai: json['dienThoai'] as String?,
-      diemDon: json['diemDon'] as String? ?? '',
-      diemTra: json['diemTra'] as String? ?? '',
+      dienThoai: json['soDienThoai'] as String? ?? json['dienThoai'] as String?,
+      diemDon: json['tramLen'] as String? ?? json['diemDon'] as String? ?? '',
+      diemTra: json['tramXuong'] as String? ?? json['diemTra'] as String? ?? '',
       trangThai: json['trangThai'] as String? ?? '',
     );
   }
@@ -88,13 +88,16 @@ class QrScanResult {
   });
 
   factory QrScanResult.fromJson(Map<String, dynamic> json) {
+    final ve = json['ve'] as Map<String, dynamic>? ?? const {};
     return QrScanResult(
       ketQua: json['ketQua'] as String? ?? 'KHONG_HOP_LE',
-      soGhe: json['soGhe'] as String?,
-      hoTen: json['hoTen'] as String?,
-      diemDon: json['diemDon'] as String?,
-      diemTra: json['diemTra'] as String?,
-      daQuetLuc: json['daQuetLuc']?.toString() ?? json['thoiGianQuetTruoc']?.toString(),
+      soGhe: ve['soGhe'] as String? ?? json['soGhe'] as String?,
+      hoTen: ve['hoTen'] as String? ?? json['hoTen'] as String?,
+      diemDon: ve['tramLen'] as String? ?? json['diemDon'] as String?,
+      diemTra: ve['tramXuong'] as String? ?? json['diemTra'] as String?,
+      daQuetLuc: ve['daQuetLuc']?.toString() ??
+          json['daQuetLuc']?.toString() ??
+          json['thoiGianQuetTruoc']?.toString(),
       lyDo: json['lyDo'] as String? ?? json['message'] as String?,
     );
   }
@@ -139,7 +142,7 @@ class ApiDriverRepository implements DriverRepository {
   Future<QrScanResult> scanQr(String maChuyen, String maQr) async {
     final res = await _api.dio.post(
       '/api/v1/boarding/trips/$maChuyen/scan',
-      data: {'maQr': maQr},
+      data: {'maQR': maQr},
     );
     return QrScanResult.fromJson(res.data as Map<String, dynamic>);
   }

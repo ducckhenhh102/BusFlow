@@ -24,14 +24,27 @@ class TicketDto {
   });
 
   factory TicketDto.fromJson(Map<String, dynamic> json) {
+    final chiTiet = json['chiTiet'] as Map<String, dynamic>? ?? const {};
+    final ghe = chiTiet['ghe'] as Map<String, dynamic>? ?? const {};
+    final tramLen = chiTiet['tramLen'] as Map<String, dynamic>? ?? const {};
+    final tramXuong = chiTiet['tramXuong'] as Map<String, dynamic>? ?? const {};
+    final datVe = chiTiet['datVe'] as Map<String, dynamic>? ?? const {};
+    final chuyen = datVe['chuyen'] as Map<String, dynamic>? ?? const {};
+    final tuyen = chuyen['tuyen'] as Map<String, dynamic>? ?? const {};
+
     return TicketDto(
       maVe: json['maVe'] as String? ?? json['maChiTiet'] as String? ?? '',
       maQr: json['maQr'] as String? ?? '',
-      soGhe: json['soGhe'] as String? ?? '',
-      tuyen: json['tuyen'] as String? ?? json['maTuyenCode'] as String? ?? '',
-      gioKhoiHanh: json['gioKhoiHanh']?.toString() ?? '',
-      diemDon: json['diemDon'] as String? ?? '',
-      diemTra: json['diemTra'] as String? ?? '',
+      soGhe: ghe['soGhe'] as String? ?? json['soGhe'] as String? ?? '',
+      tuyen: tuyen['maTuyenCode'] as String? ??
+          json['tuyen'] as String? ??
+          json['maTuyenCode'] as String? ??
+          '',
+      gioKhoiHanh: chuyen['gioKhoiHanh']?.toString() ??
+          json['gioKhoiHanh']?.toString() ??
+          '',
+      diemDon: tramLen['tenTram'] as String? ?? json['diemDon'] as String? ?? '',
+      diemTra: tramXuong['tenTram'] as String? ?? json['diemTra'] as String? ?? '',
       trangThai: json['trangThai'] as String? ?? '',
     );
   }
