@@ -11,13 +11,25 @@ export class DynamicPricingService {
   ) {}
 
   async suggestForTrip(maChuyen: string) {
+    const now = new Date();
     const trip = await this.prismaRead.chuyenXe.findUnique({
       where: { maChuyen },
       include: {
         tuyen: true,
         xe: true,
         chiTietDatVes: {
-          where: { trangThai: { in: ['CHO_THANH_TOAN', 'DA_THANH_TOAN', 'DA_LEN_XE'] } },
+          where: {
+            OR: [
+              { trangThai: { in: ['DA_THANH_TOAN', 'DA_LEN_XE'] } },
+              {
+                trangThai: 'CHO_THANH_TOAN',
+                datVe: {
+                  trangThai: 'CHO_THANH_TOAN',
+                  thoiHanThanhToan: { gte: now },
+                },
+              },
+            ],
+          },
           select: { maGhe: true, datVe: { select: { thoiGianDat: true } } },
         },
       },

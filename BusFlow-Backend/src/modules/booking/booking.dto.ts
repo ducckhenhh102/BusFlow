@@ -9,7 +9,9 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   Min,
+  MinLength,
   ValidateNested,
 } from 'class-validator';
 import { KenhBan, PhuongThucThanhToan } from '@prisma/client';
@@ -69,9 +71,13 @@ export class CreateHoldDto {
 
 export class WalkInCustomerDto {
   @IsString()
+  @MinLength(2)
   hoTen: string;
 
   @IsString()
+  @Matches(/^(\+84|0)[0-9\s-]{8,15}$/, {
+    message: 'soDienThoai không đúng định dạng số điện thoại hợp lệ',
+  })
   soDienThoai: string;
 
   @IsOptional()
