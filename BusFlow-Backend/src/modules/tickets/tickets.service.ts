@@ -66,6 +66,12 @@ export class TicketsService {
     return ve;
   }
 
+  async getTicketQr(maVe: string, userId: string, role: VaiTro) {
+    const ve = await this.getTicketById(maVe, userId, role);
+    const qrDataUrl = await this.pdfService.generateQrDataUrl(ve.maQr);
+    return { maVe: ve.maVe, maQr: ve.maQr, qrDataUrl };
+  }
+
   async getTicketPdfUrl(maVe: string, userId: string, role: VaiTro) {
     const ve = await this.getTicketById(maVe, userId, role);
     const url = await this.pdfService.getPresignedPdfUrl(ve.maVe);

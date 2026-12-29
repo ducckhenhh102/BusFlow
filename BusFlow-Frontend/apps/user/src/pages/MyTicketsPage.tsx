@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { apiClient, Button, StatusBadge, formatVietnamDateTime, useAuth } from '@busflow/ui';
+import { apiClient, Button, Modal, StatusBadge, formatVietnamDateTime, useAuth } from '@busflow/ui';
 
 type TicketFilterTab = 'HIEU_LUC' | 'DA_DOI' | 'DA_HUY' | 'DA_SU_DUNG' | 'ALL';
 
@@ -53,6 +53,23 @@ function getTicketStatusMeta(status?: string): {
 export function MyTicketsPage() {
   const { user, loading: authLoading } = useAuth();
   const [activeTab, setActiveTab] = useState<TicketFilterTab>('ALL');
+  const [passTicket, setPassTicket] = useState<any | null>(null);
+  const [qrDataUrl, setQrDataUrl] = useState<string>('');
+  const [qrLoading, setQrLoading] = useState(false);
+
+  const openBoardingPass = async (ticket: any) => {
+    setPassTicket(ticket);
+    setQrDataUrl('');
+    setQrLoading(true);
+    try {
+      const res = await apiClient.get(`/api/v1/tickets/${ticket.maVe}/qr`);
+      setQrDataUrl(res.data?.qrDataUrl || '');
+    } catch {
+      setQrDataUrl('');
+    } finally {
+      setQrLoading(false);
+    }
+  };
 
   const { data: tickets = [], isLoading } = useQuery<any[]>({
     queryKey: ['my-tickets', user?.maNguoiDung],
@@ -261,6 +278,13 @@ export function MyTicketsPage() {
                       <div className="flex flex-wrap md:flex-col gap-2 shrink-0">
                         {isActive && (
                           <>
+                            <Button
+                              variant="primary"
+                              onClick={() => openBoardingPass(t)}
+                              className="text-xs py-2 bg-[#0369A1] hover:bg-[#075985]"
+                            >
+                              Xuất trình vé QR
+                            </Button>
                             <Button variant="secondary" onClick={() => downloadPdf(t.maVe)} className="text-xs py-2">
                               Tải vé PDF
                             </Button>
@@ -295,6 +319,97 @@ export function MyTicketsPage() {
           )}
         </>
       )}
+
+      {/* ONLINE BOARDING PASS MODAL */}
+      <Modal
+        open={Boolean(passTicket)}
+        title="Thẻ lên xe điện tử (BusFlow E-Ticket)"
+        onClose={() => setPassTicket(null)}
+      >
+        {passTicket && (
+          <div className="space-y-4">
+            <div className="rounded-2xl border border-[#D4E3F1] overflow-hidden bg-white">
+              <div className="bg-[#EDF4FB] px-4 py-3.5 border-b border-[#D4E3F1] flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-[#0369A1]">
+                    {passTicket.chiTiet?.datVe?.chuyen?.tuyen?.maTuyenCode || 'BUSFLOW'}
+                  </div>
+                  <div className="text-base font-extrabold text-slate-900">
+                    {passTicket.chiTiet?.datVe?.chuyen?.tuyen
+                      ? `${passTicket.chiTiet.datVe.chuyen.tuyen.benDi} → ${passTicket.chiTiet.datVe.chuyen.tuyen.benDen}`
+                      : 'Chuyến xe BusFlow'}
+                  </div>
+                </div>
+                <StatusBadge label="Hiệu lực" tone="success" />
+              </div>
+
+              <div className="p-4 grid grid-cols-2 gap-3 text-xs border-b border-dashed border-slate-200">
+                <div>
+                  <div className="text-slate-400">Số ghế</div>
+                  <div className="text-xl font-extrabold text-[#0369A1] mt-0.5">
+                    {passTicket.chiTiet?.ghe?.soGhe}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-slate-400">Biển số xe</div>
+                  <div className="text-sm font-bold font-mono text-slate-900 mt-1">
+                    {passTicket.chiTiet?.datVe?.chuyen?.xe?.bienSo || '—'}
+                  </div>
+                </div>
+                <div className="col-span-2">
+                  <div className="text-slate-400">Giờ khởi hành</div>
+                  <div className="text-sm font-bold text-slate-900 mt-0.5">
+                    {passTicket.chiTiet?.datVe?.chuyen?.gioKhoiHanh
+                      ? formatVietnamDateTime(passTicket.chiTiet.datVe.chuyen.gioKhoiHanh)
+                      : '—'}
+                  </div>
+                </div>
+                {passTicket.chiTiet?.tramLen && passTicket.chiTiet?.tramXuong && (
+                  <div className="col-span-2">
+                    <div className="text-slate-400">Điểm đón → Điểm trả</div>
+                    <div className="text-xs font-semibold text-slate-800 mt-0.5">
+                      {passTicket.chiTiet.tramLen.tenTram} → {passTicket.chiTiet.tramXuong.tenTram}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="p-5 flex flex-col items-center justify-center gap-3 bg-slate-50/50">
+                {qrLoading ? (
+                  <div className="w-52 h-52 rounded-xl bg-slate-100 flex items-center justify-center text-xs text-slate-500">
+                    Đang tạo mã QR...
+                  </div>
+                ) : qrDataUrl ? (
+                  <img
+                    src={qrDataUrl}
+                    alt="Mã QR lên xe"
+                    className="w-52 h-52 rounded-xl border border-slate-200 bg-white p-2 shadow-xs"
+                  />
+                ) : (
+                  <div className="w-52 h-52 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-center text-xs text-rose-700 text-center px-4">
+                    Không tải được hình ảnh QR, vui lòng dùng mã bên dưới.
+                  </div>
+                )}
+                <div className="text-[11px] font-mono text-slate-500 break-all text-center px-2">
+                  {passTicket.maQr}
+                </div>
+                <p className="text-xs text-slate-500 text-center">
+                  Đưa mã QR này cho tài xế hoặc nhân viên soát vé khi lên xe.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex gap-2">
+              <Button variant="secondary" className="flex-1 py-2 text-xs" onClick={() => downloadPdf(passTicket.maVe)}>
+                Tải bản PDF lưu máy
+              </Button>
+              <Button variant="primary" className="flex-1 py-2 text-xs" onClick={() => setPassTicket(null)}>
+                Đóng
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

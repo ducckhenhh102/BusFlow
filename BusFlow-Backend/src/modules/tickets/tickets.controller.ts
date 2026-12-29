@@ -19,6 +19,11 @@ export class TicketsController {
     return this.tickets.getTicketById(maVe, user.sub, user.vaiTro);
   }
 
+  @Get(':maVe/qr')
+  getTicketQr(@Param('maVe') maVe: string, @CurrentUser() user: JwtPayload) {
+    return this.tickets.getTicketQr(maVe, user.sub, user.vaiTro);
+  }
+
   @Get(':maVe/pdf')
   getTicketPdf(@Param('maVe') maVe: string, @CurrentUser() user: JwtPayload) {
     return this.tickets.getTicketPdfUrl(maVe, user.sub, user.vaiTro);

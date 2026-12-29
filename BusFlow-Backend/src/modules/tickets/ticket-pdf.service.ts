@@ -71,6 +71,10 @@ export class TicketPdfService {
     }
   }
 
+  async generateQrDataUrl(maQr: string): Promise<string> {
+    return QRCode.toDataURL(maQr, { width: 280, margin: 2 });
+  }
+
   async getPresignedPdfUrl(maVe: string): Promise<string> {
     const objectKey = `tickets/${maVe}.pdf`;
     return this.minio.getClient().presignedGetObject('busflow', objectKey, 3600);
