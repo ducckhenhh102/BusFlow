@@ -19,7 +19,7 @@ export function CancelReschedulePage() {
     <div className="max-w-xl mx-auto px-4 py-10">
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 space-y-5">
         <div>
-          <h1 className="text-xl font-extrabold text-slate-900">Hủy / Đổi vé trực tuyến</h1>
+          <h1 className="text-xl font-bold text-slate-900 tracking-tight">Hủy / Đổi vé trực tuyến</h1>
           <p className="text-sm text-slate-500 mt-1">
             Phí hủy vé và hoàn tiền được tính tự động theo chính sách thời điểm trước giờ khởi hành.
           </p>
@@ -29,7 +29,7 @@ export function CancelReschedulePage() {
             <label className="block text-xs font-semibold text-slate-600 mb-1.5">Mã vé (UUID)</label>
             <input
               placeholder="Mã vé (UUID)"
-              className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+              className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
               value={maVe}
               onChange={(e) => setMaVe(e.target.value)}
             />
@@ -38,7 +38,7 @@ export function CancelReschedulePage() {
             <label className="block text-xs font-semibold text-slate-600 mb-1.5">Lý do hủy/đổi</label>
             <input
               placeholder="Lý do hủy/đổi"
-              className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+              className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
               value={lyDo}
               onChange={(e) => setLyDo(e.target.value)}
             />

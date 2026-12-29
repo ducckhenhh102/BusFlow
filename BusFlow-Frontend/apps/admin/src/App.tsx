@@ -51,7 +51,7 @@ function AdminShell() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F7F6F2] text-sm text-stone-500">
+      <div className="min-h-screen flex items-center justify-center bg-[#F6F8FB] text-sm text-slate-500">
         Đang tải phiên làm việc...
       </div>
     );
@@ -71,18 +71,18 @@ function AdminShell() {
 
   if (!canEnterPortal) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F7F6F2] p-6">
-        <div className="bg-white border border-[#E6E2D8] rounded-xl p-8 text-center space-y-3 max-w-md w-full">
-          <div className="w-11 h-11 rounded-lg bg-rose-50 text-rose-800 flex items-center justify-center mx-auto">
+      <div className="min-h-screen flex items-center justify-center bg-[#F6F8FB] p-6">
+        <div className="bg-white border border-slate-200/90 shadow-sm rounded-2xl p-8 text-center space-y-3 max-w-md w-full">
+          <div className="w-11 h-11 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
             <ShieldCheck className="w-5 h-5" />
           </div>
-          <h1 className="font-serif text-lg font-semibold text-rose-800">Không có quyền truy cập</h1>
-          <p className="text-sm text-stone-600">
+          <h1 className="text-lg font-bold text-rose-700">Không có quyền truy cập</h1>
+          <p className="text-sm text-slate-600">
             Tài khoản của bạn không thuộc bộ phận vận hành hoặc quản trị.
           </p>
           <button
             onClick={logout}
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#14171F] hover:text-[#9A7136] pt-1"
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-sky-600 hover:text-sky-700 pt-1"
           >
             <LogOut className="w-4 h-4" /> Đăng xuất
           </button>
@@ -128,13 +128,13 @@ function AdminShell() {
   const activeNav = visibleNav.find((n) => location.pathname.startsWith(n.to));
 
   const renderNavLinks = (onSelect?: () => void) => (
-    <nav className="flex-1 overflow-y-auto px-3 py-5 space-y-6">
+    <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
       {groups.map((grp) => {
         const items = visibleNav.filter((i) => i.group === grp);
         if (items.length === 0) return null;
         return (
           <div key={grp}>
-            <div className="px-3 mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-stone-500">
+            <div className="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
               {grp}
             </div>
             <div className="space-y-0.5">
@@ -144,10 +144,10 @@ function AdminShell() {
                   to={item.to}
                   onClick={onSelect}
                   className={({ isActive }) =>
-                    `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                    `flex items-center gap-3 px-3 py-2 rounded-xl text-sm transition-colors ${
                       isActive
-                        ? 'bg-[#1D212B] text-[#D4AF6A] border-l-2 border-[#B58A4A]'
-                        : 'text-stone-400 hover:text-white hover:bg-white/5 border-l-2 border-transparent'
+                        ? 'bg-sky-50 text-sky-700 font-semibold'
+                        : 'text-slate-600 font-medium hover:text-slate-900 hover:bg-slate-50'
                     }`
                   }
                 >
@@ -163,30 +163,30 @@ function AdminShell() {
   );
 
   return (
-    <div className="min-h-screen bg-[#F7F6F2] flex">
-      {/* DESKTOP OBSIDIAN SIDEBAR */}
-      <aside className="hidden md:flex md:w-64 bg-[#101217] text-stone-200 flex-col shrink-0 border-r border-[#B58A4A]/20 sticky top-0 h-screen">
-        <div className="h-16 px-5 flex items-center gap-3 border-b border-white/10">
-          <span className="w-8 h-8 rounded-md bg-[#1B1F29] border border-[#D4AF6A]/45 text-[#D4AF6A] flex items-center justify-center">
+    <div className="min-h-screen bg-[#F6F8FB] flex">
+      {/* DESKTOP LIGHT SIDEBAR */}
+      <aside className="hidden md:flex md:w-64 bg-white text-slate-700 flex-col shrink-0 border-r border-slate-200/80 sticky top-0 h-screen">
+        <div className="h-16 px-5 flex items-center gap-3 border-b border-slate-100">
+          <span className="w-9 h-9 rounded-xl bg-sky-600 text-white shadow-sm flex items-center justify-center">
             <Bus className="w-4 h-4" />
           </span>
           <div className="leading-tight">
-            <div className="font-serif font-bold text-base text-white tracking-tight">BusFlow</div>
-            <div className="text-[10px] text-[#D4AF6A] font-medium uppercase tracking-[0.16em]">Admin Console</div>
+            <div className="font-bold text-base text-slate-900 tracking-tight">BusFlow</div>
+            <div className="text-[11px] text-sky-600 font-medium">Admin Console</div>
           </div>
         </div>
 
         {renderNavLinks()}
 
-        <div className="p-3 border-t border-white/10">
-          <div className="p-3 rounded-lg bg-[#171A22] border border-white/10 flex items-center justify-between gap-2">
+        <div className="p-3 border-t border-slate-100">
+          <div className="p-2.5 rounded-xl bg-slate-50/90 border border-slate-200/80 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-full bg-[#B58A4A]/20 border border-[#B58A4A]/50 text-[#D4AF6A] text-xs font-semibold flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-full bg-sky-100 text-sky-700 text-xs font-bold flex items-center justify-center shrink-0">
                 {(user.hoTen || 'A').slice(0, 1).toUpperCase()}
               </div>
               <div className="min-w-0 leading-tight">
-                <div className="text-xs font-semibold text-white truncate">{user.hoTen}</div>
-                <div className="text-[10px] text-stone-400 truncate">
+                <div className="text-xs font-semibold text-slate-900 truncate">{user.hoTen}</div>
+                <div className="text-[11px] text-slate-500 truncate">
                   {user.chucVu || user.vaiTro}
                 </div>
               </div>
@@ -194,7 +194,7 @@ function AdminShell() {
             <button
               onClick={logout}
               title="Đăng xuất"
-              className="p-1.5 rounded-md text-stone-400 hover:text-rose-400 hover:bg-white/5 transition-colors"
+              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
             >
               <LogOut className="w-4 h-4" />
             </button>
@@ -205,11 +205,16 @@ function AdminShell() {
       {/* MOBILE DRAWER */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 md:hidden flex">
-          <div className="fixed inset-0 bg-black/60" onClick={() => setMobileMenuOpen(false)} />
-          <aside className="relative z-10 w-64 bg-[#101217] text-stone-200 flex flex-col h-full">
-            <div className="h-16 px-4 flex items-center justify-between border-b border-white/10">
-              <span className="font-serif font-bold text-white">BusFlow Admin</span>
-              <button onClick={() => setMobileMenuOpen(false)} className="p-1.5 text-stone-400 hover:text-white">
+          <div className="fixed inset-0 bg-slate-900/30 backdrop-blur-xs" onClick={() => setMobileMenuOpen(false)} />
+          <aside className="relative z-10 w-64 bg-white text-slate-700 flex flex-col h-full shadow-xl border-r border-slate-200">
+            <div className="h-16 px-4 flex items-center justify-between border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <span className="w-8 h-8 rounded-xl bg-sky-600 text-white flex items-center justify-center">
+                  <Bus className="w-4 h-4" />
+                </span>
+                <span className="font-bold text-slate-900">BusFlow Admin</span>
+              </div>
+              <button onClick={() => setMobileMenuOpen(false)} className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -220,37 +225,37 @@ function AdminShell() {
 
       {/* MAIN CONTENT */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur-md border-b border-[#E6E2D8] px-4 sm:px-6 flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-30 h-16 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-6 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="md:hidden p-2 rounded-lg text-stone-600 hover:bg-stone-100"
+              className="md:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100"
               aria-label="Mở menu"
             >
               <Menu className="w-5 h-5" />
             </button>
             <div className="min-w-0">
-              <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#9A7136]">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-sky-600">
                 {activeNav?.group || 'BusFlow Operations'}
               </div>
-              <h1 className="font-serif text-lg font-semibold text-[#14171F] truncate">
+              <h1 className="text-lg font-bold text-slate-900 truncate tracking-tight">
                 {activeNav?.label || 'Bảng điều khiển'}
               </h1>
             </div>
           </div>
 
-          <div className="flex items-center gap-4 text-sm shrink-0">
+          <div className="flex items-center gap-3 text-sm shrink-0">
             <a
               href="/app/"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E6E2D8] bg-[#FAF9F6] hover:border-[#B58A4A] text-xs font-medium text-stone-700 hover:text-[#14171F] transition-colors"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-sky-50 hover:border-sky-200 text-xs font-medium text-slate-700 hover:text-sky-700 transition-colors"
             >
               Cổng đặt vé <ExternalLink className="w-3.5 h-3.5" />
             </a>
-            <span className="hidden sm:inline text-xs font-medium text-stone-600">{user.hoTen}</span>
+            <span className="hidden sm:inline text-xs font-medium text-slate-600">{user.hoTen}</span>
             <button
               onClick={logout}
-              className="text-xs font-medium text-stone-500 hover:text-rose-800 px-2.5 py-1.5 rounded-lg transition-colors"
+              className="text-xs font-medium text-slate-500 hover:text-rose-600 hover:bg-rose-50 px-2.5 py-1.5 rounded-lg transition-colors"
             >
               Đăng xuất
             </button>

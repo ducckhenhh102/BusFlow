@@ -28,10 +28,10 @@ export function ExecutiveDashboardPage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="font-serif text-2xl font-semibold text-[#14171F]">
+          <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
             Báo cáo Điều hành &amp; Doanh thu Thuần
           </h2>
-          <p className="text-sm text-stone-500 mt-0.5">
+          <p className="text-sm text-slate-500 mt-0.5">
             Tổng hợp doanh thu vé thuần sau hoàn tiền, hàng ký gửi, phụ thu và hiệu suất khai thác.
           </p>
         </div>
@@ -42,30 +42,30 @@ export function ExecutiveDashboardPage() {
 
       {rev && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="bg-white rounded-xl border border-[#E6E2D8] p-5">
-            <div className="text-[11px] font-semibold uppercase tracking-widest text-stone-500">Doanh thu vé thuần</div>
-            <div className="font-serif text-2xl font-bold text-[#14171F] mt-3 tabular-nums">
+          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5">
+            <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">Doanh thu vé thuần</div>
+            <div className="text-2xl font-bold text-slate-900 mt-3 tabular-nums">
               {Number(rev.doanhThuVeThuan ?? 0).toLocaleString('vi-VN')} đ
             </div>
           </div>
 
-          <div className="bg-white rounded-xl border border-[#E6E2D8] p-5">
-            <div className="text-[11px] font-semibold uppercase tracking-widest text-stone-500">Hàng ký gửi</div>
-            <div className="font-serif text-2xl font-bold text-emerald-900 mt-3 tabular-nums">
+          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5">
+            <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">Hàng ký gửi</div>
+            <div className="text-2xl font-bold text-teal-700 mt-3 tabular-nums">
               {Number(rev.doanhThuHangKyGui ?? 0).toLocaleString('vi-VN')} đ
             </div>
           </div>
 
-          <div className="bg-white rounded-xl border border-[#E6E2D8] p-5">
-            <div className="text-[11px] font-semibold uppercase tracking-widest text-stone-500">Phụ thu &amp; Phạt</div>
-            <div className="font-serif text-2xl font-bold text-[#9A7136] mt-3 tabular-nums">
+          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5">
+            <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">Phụ thu &amp; Phạt</div>
+            <div className="text-2xl font-bold text-amber-700 mt-3 tabular-nums">
               {Number(rev.doanhThuPhuThuPhat ?? 0).toLocaleString('vi-VN')} đ
             </div>
           </div>
 
-          <div className="bg-[#14171F] text-white rounded-xl border border-[#B58A4A]/40 p-5">
-            <div className="text-[11px] font-semibold uppercase tracking-widest text-[#D4AF6A]">Tổng doanh thu thuần</div>
-            <div className="font-serif text-2xl font-bold text-white mt-3 tabular-nums">
+          <div className="bg-gradient-to-br from-sky-50 via-white to-teal-50/60 rounded-2xl border border-sky-200/90 shadow-sm p-5">
+            <div className="text-xs font-semibold uppercase tracking-wider text-sky-700">Tổng doanh thu thuần</div>
+            <div className="text-2xl font-bold text-sky-700 mt-3 tabular-nums">
               {Number(rev.tongDoanhThuThuan ?? 0).toLocaleString('vi-VN')} đ
             </div>
           </div>
@@ -73,33 +73,33 @@ export function ExecutiveDashboardPage() {
       )}
 
       {ops && (
-        <div className="bg-white rounded-xl border border-[#E6E2D8] overflow-hidden">
-          <div className="px-6 py-4 border-b border-[#E6E2D8] flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-[#FAF9F6]">
-            <h3 className="font-semibold text-[#14171F]">KPI Lấp đầy &amp; Đúng giờ theo chuyến</h3>
-            <div className="flex items-center gap-5 text-xs font-medium text-stone-600">
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+          <div className="px-6 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50/70">
+            <h3 className="font-semibold text-slate-900">KPI Lấp đầy &amp; Đúng giờ theo chuyến</h3>
+            <div className="flex items-center gap-5 text-xs font-medium text-slate-600">
               <span>
-                Lấp đầy TB: <strong className="text-[#14171F]">{ops.tyLeLapDayTrungBinh}%</strong>
+                Lấp đầy TB: <strong className="text-slate-900">{ops.tyLeLapDayTrungBinh}%</strong>
               </span>
               <span>
                 Đúng giờ:{' '}
-                <strong className="text-[#14171F]">
+                <strong className="text-slate-900">
                   {ops.tyLeDungGio !== null ? `${ops.tyLeDungGio}%` : 'Chưa đủ dữ liệu'}
                 </strong>
               </span>
             </div>
           </div>
-          <div className="divide-y divide-stone-100 text-sm">
+          <div className="divide-y divide-slate-100 text-sm">
             {(ops.trips ?? []).map((t: any) => (
-              <div key={t.maChuyen} className="px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#FAF9F6]">
+              <div key={t.maChuyen} className="px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-sky-50/40 transition-colors">
                 <div className="flex items-center gap-4 flex-1">
                   <div>
-                    <span className="font-semibold text-[#14171F]">{t.maTuyenCode}</span>{' '}
-                    <span className="font-mono text-xs text-stone-500">({t.bienSo})</span>
-                    <span className="text-stone-600 ml-2">— Lấp đầy {t.tyLeLapDay}%</span>
+                    <span className="font-semibold text-slate-900">{t.maTuyenCode}</span>{' '}
+                    <span className="font-mono text-xs text-slate-500">({t.bienSo})</span>
+                    <span className="text-slate-600 ml-2">— Lấp đầy {t.tyLeLapDay}%</span>
                   </div>
-                  <div className="hidden md:block w-32 h-1.5 bg-stone-200 rounded-full overflow-hidden">
+                  <div className="hidden md:block w-32 h-2 bg-slate-100 rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-[#B58A4A] rounded-full"
+                      className="h-full bg-sky-500 rounded-full"
                       style={{ width: `${Math.min(100, Number(t.tyLeLapDay || 0))}%` }}
                     />
                   </div>

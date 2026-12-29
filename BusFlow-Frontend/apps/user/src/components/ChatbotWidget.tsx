@@ -12,7 +12,7 @@ export function ChatbotWidget() {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<ChatMsg[]>([
-    { sender: 'bot', text: 'Kính chào quý khách. Bộ phận hỗ trợ BusFlow có thể giúp gì về lịch trình, giá vé hoặc chính sách đổi trả?' },
+    { sender: 'bot', text: 'Xin chào! BusFlow có thể hỗ trợ gì cho bạn về lịch chạy, giá vé hoặc đổi trả vé?' },
   ]);
 
   const send = async (e: React.FormEvent) => {
@@ -30,7 +30,7 @@ export function ChatbotWidget() {
     } catch {
       setMessages((prev) => [
         ...prev,
-        { sender: 'bot', text: 'Hệ thống đang bận, quý khách vui lòng thử lại hoặc gọi tổng đài 1900 6067.' },
+        { sender: 'bot', text: 'Hệ thống đang bận, bạn vui lòng thử lại hoặc gọi tổng đài 1900 6067.' },
       ]);
     }
   };
@@ -38,35 +38,35 @@ export function ChatbotWidget() {
   return (
     <div className="fixed bottom-5 right-5 z-50">
       {open ? (
-        <div className="w-80 sm:w-96 bg-white rounded-xl border border-[#E6E2D8] shadow-2xl flex flex-col overflow-hidden">
-          <div className="bg-[#14171F] text-white px-4 py-3.5 flex items-center justify-between border-b border-[#B58A4A]/30">
+        <div className="w-80 sm:w-96 bg-white rounded-2xl border border-slate-200 shadow-xl flex flex-col overflow-hidden">
+          <div className="bg-sky-600 text-white px-4 py-3.5 flex items-center justify-between">
             <div>
-              <div className="text-sm font-semibold">Hỗ trợ hành khách</div>
-              <div className="text-[11px] text-[#D4AF6A]">BusFlow Concierge · 1900 6067</div>
+              <div className="text-sm font-semibold">Hỗ trợ trực tuyến</div>
+              <div className="text-[11px] text-sky-100">Tổng đài BusFlow · 1900 6067</div>
             </div>
             <button
               type="button"
               onClick={() => setOpen(false)}
-              className="w-7 h-7 rounded-md hover:bg-white/10 flex items-center justify-center text-sm"
+              className="w-7 h-7 rounded-lg hover:bg-white/15 flex items-center justify-center text-sm"
             >
               ✕
             </button>
           </div>
-          <div className="p-3.5 h-80 overflow-y-auto space-y-2.5 text-xs bg-[#FAF9F6]">
+          <div className="p-3.5 h-80 overflow-y-auto space-y-2.5 text-xs bg-slate-50/70">
             {messages.map((m, i) => (
               <div
                 key={i}
-                className={`p-3 rounded-lg leading-relaxed ${
+                className={`p-3 rounded-xl leading-relaxed ${
                   m.sender === 'user'
-                    ? 'bg-[#14171F] text-white ml-8'
-                    : 'bg-white text-stone-800 mr-6 border border-[#E6E2D8]'
+                    ? 'bg-sky-600 text-white ml-8'
+                    : 'bg-white text-slate-700 mr-6 border border-slate-200/80'
                 }`}
               >
                 <div className="whitespace-pre-line">{m.text}</div>
                 {m.links && m.links.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-2">
                     {m.links.map((l) => (
-                      <Link key={l.href} to={l.href} className="underline font-semibold text-[#9A7136]">
+                      <Link key={l.href} to={l.href} className="underline font-semibold text-sky-700">
                         {l.label}
                       </Link>
                     ))}
@@ -75,10 +75,10 @@ export function ChatbotWidget() {
               </div>
             ))}
           </div>
-          <form onSubmit={send} className="border-t border-[#E6E2D8] bg-white p-2.5 flex gap-2">
+          <form onSubmit={send} className="border-t border-slate-200 bg-white p-2.5 flex gap-2">
             <input
-              placeholder="Nhập nội dung cần hỗ trợ..."
-              className="flex-1 border border-[#E6E2D8] rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-[#B58A4A]"
+              placeholder="Nhập câu hỏi của bạn..."
+              className="flex-1 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-sky-500"
               value={input}
               onChange={(e) => setInput(e.target.value)}
             />
@@ -89,7 +89,7 @@ export function ChatbotWidget() {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#14171F] hover:bg-[#232836] text-white border border-[#B58A4A]/50 text-xs font-semibold uppercase tracking-wider shadow-lg transition-colors"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-white hover:bg-sky-50 text-sky-700 border border-sky-200 text-xs font-semibold shadow-md transition-colors"
         >
           Hỗ trợ trực tuyến
         </button>
