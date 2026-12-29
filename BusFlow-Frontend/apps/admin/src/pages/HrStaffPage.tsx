@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Phone, Search, Users } from 'lucide-react';
-import { apiClient, Button, StatusBadge } from '@busflow/ui';
+import { apiClient, Button, Modal, StatusBadge } from '@busflow/ui';
 
 type StaffStatusTab = 'ALL' | 'DANG_LAM_VIEC' | 'NGHI_VIEC';
 
@@ -24,6 +24,7 @@ export function HrStaffPage() {
   const [positionFilter, setPositionFilter] = useState<string>('ALL');
   const [searchTerm, setSearchTerm] = useState('');
   const [copiedId, setCopiedId] = useState('');
+  const [confirmOffboard, setConfirmOffboard] = useState<any | null>(null);
 
   const { data: staff = [] } = useQuery<any[]>({
     queryKey: ['hr-staff'],
@@ -36,7 +37,10 @@ export function HrStaffPage() {
 
   const offboardMutation = useMutation({
     mutationFn: async (id: string) => apiClient.patch(`/api/v1/hr/staff/${id}`, { trangThaiNhanSu: 'NGHI_VIEC' }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['hr-staff'] }),
+    onSuccess: () => {
+      setConfirmOffboard(null);
+      qc.invalidateQueries({ queryKey: ['hr-staff'] });
+    },
   });
 
   const availablePositions = useMemo(() => {
@@ -226,7 +230,7 @@ export function HrStaffPage() {
                     tone={s.trangThaiNhanSu === 'DANG_LAM_VIEC' ? 'success' : 'neutral'}
                   />
                   {s.trangThaiNhanSu !== 'NGHI_VIEC' && (
-                    <Button variant="secondary" onClick={() => offboardMutation.mutate(s.maNhanVien)}>
+                    <Button variant="secondary" onClick={() => setConfirmOffboard(s)}>
                       Cho nghỉ việc
                     </Button>
                   )}
@@ -236,6 +240,46 @@ export function HrStaffPage() {
           )}
         </div>
       </div>
+
+      <Modal
+        open={Boolean(confirmOffboard)}
+        title="Xác nhận cho nhân sự nghỉ việc"
+        onClose={() => !offboardMutation.isPending && setConfirmOffboard(null)}
+      >
+        {confirmOffboard && (
+          <div className="space-y-4 text-sm">
+            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 space-y-1">
+              <div className="font-semibold">
+                Bạn có chắc chắn muốn chuyển nhân sự <strong>{confirmOffboard.hoTen}</strong> sang trạng thái{' '}
+                <strong>Đã nghỉ việc</strong>?
+              </div>
+              <div className="text-xs text-rose-700">
+                Chức vụ: {POSITION_LABELS[confirmOffboard.chucVu] ?? confirmOffboard.chucVu}
+                {confirmOffboard.soDienThoai ? ` • SĐT: ${confirmOffboard.soDienThoai}` : ''}
+              </div>
+              <p className="text-xs text-rose-700 pt-1">
+                Sau khi xác nhận, nhân sự này sẽ không thể được phân công lên các chuyến xe mới.
+              </p>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="secondary"
+                disabled={offboardMutation.isPending}
+                onClick={() => setConfirmOffboard(null)}
+              >
+                Hủy bỏ
+              </Button>
+              <Button
+                variant="danger"
+                disabled={offboardMutation.isPending}
+                onClick={() => offboardMutation.mutate(confirmOffboard.maNhanVien)}
+              >
+                {offboardMutation.isPending ? 'Đang xử lý...' : 'Xác nhận cho nghỉ việc'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

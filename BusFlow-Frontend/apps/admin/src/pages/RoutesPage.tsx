@@ -17,6 +17,7 @@ export default function RoutesPage() {
   const qc = useQueryClient();
   const [openRoute, setOpenRoute] = useState(false);
   const [openStop, setOpenStop] = useState(false);
+  const [confirmDeactivate, setConfirmDeactivate] = useState<RouteRow | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [form, setForm] = useState({
     maTuyenCode: '',
@@ -48,9 +49,13 @@ export default function RoutesPage() {
       apiClient.patch(`/api/v1/routes/${maTuyen}`, { trangThai: 'NGUNG_KHAI_THAC' }),
     onSuccess: () => {
       setErrorMsg('');
+      setConfirmDeactivate(null);
       qc.invalidateQueries({ queryKey: ['routes'] });
     },
-    onError: (err: any) => setErrorMsg(err?.response?.data?.message || 'Không thể ngừng khai thác tuyến'),
+    onError: (err: any) => {
+      setConfirmDeactivate(null);
+      setErrorMsg(err?.response?.data?.message || 'Không thể ngừng khai thác tuyến');
+    },
   });
 
   const createStopMutation = useMutation({
@@ -83,11 +88,14 @@ export default function RoutesPage() {
           { header: 'Trạng thái', render: (r) => <StatusBadge label={r.trangThai} tone={r.trangThai === 'HOAT_DONG' ? 'success' : 'neutral'} /> },
           {
             header: 'Thao tác',
-            render: (r) => (
-              <Button variant="danger" onClick={() => deactivateMutation.mutate(r.maTuyen)}>
-                Ngừng khai thác
-              </Button>
-            ),
+            render: (r) =>
+              r.trangThai === 'NGUNG_KHAI_THAC' ? (
+                <span className="text-xs text-slate-400 italic">Đã ngừng</span>
+              ) : (
+                <Button variant="danger" onClick={() => setConfirmDeactivate(r)}>
+                  Ngừng khai thác
+                </Button>
+              ),
           },
         ]}
       />
@@ -111,6 +119,37 @@ export default function RoutesPage() {
           <input placeholder="Tỉnh / Thành" className="w-full border rounded px-3 py-1.5 text-sm" value={stopForm.tinhThanh} onChange={(e) => setStopForm({ ...stopForm, tinhThanh: e.target.value })} />
           <Button onClick={() => createStopMutation.mutate()} disabled={createStopMutation.isPending}>Lưu trạm</Button>
         </div>
+      </Modal>
+      <Modal
+        open={Boolean(confirmDeactivate)}
+        title="Xác nhận ngừng khai thác tuyến"
+        onClose={() => !deactivateMutation.isPending && setConfirmDeactivate(null)}
+      >
+        {confirmDeactivate && (
+          <div className="space-y-4 text-sm">
+            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 space-y-1">
+              <div className="font-semibold">
+                Bạn có chắc chắn muốn ngừng khai thác tuyến <strong>{confirmDeactivate.maTuyenCode}</strong> (
+                {confirmDeactivate.benDi} → {confirmDeactivate.benDen})?
+              </div>
+              <p className="text-xs text-rose-700">
+                Tuyến sẽ chuyển sang trạng thái NGUNG_KHAI_THAC và không thể mở bán chuyến mới.
+              </p>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" disabled={deactivateMutation.isPending} onClick={() => setConfirmDeactivate(null)}>
+                Hủy bỏ
+              </Button>
+              <Button
+                variant="danger"
+                disabled={deactivateMutation.isPending}
+                onClick={() => deactivateMutation.mutate(confirmDeactivate.maTuyen)}
+              >
+                {deactivateMutation.isPending ? 'Đang xử lý...' : 'Xác nhận ngừng khai thác'}
+              </Button>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );

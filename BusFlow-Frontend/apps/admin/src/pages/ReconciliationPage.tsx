@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, CreditCard, RefreshCw } from 'lucide-react';
-import { apiClient, Button, StatusBadge } from '@busflow/ui';
+import { apiClient, Button, Modal, StatusBadge } from '@busflow/ui';
 
 export function ReconciliationPage() {
   const qc = useQueryClient();
+  const [confirmRefund, setConfirmRefund] = useState<any | null>(null);
   const { data } = useQuery<any>({
     queryKey: ['payments-reconciliation'],
     queryFn: async () => (await apiClient.get('/api/v1/payments/reconciliation')).data,
@@ -15,7 +16,10 @@ export function ReconciliationPage() {
       apiClient.post(`/api/v1/payments/reconciliation/${maDatVe}/refund`, {
         lyDo: 'Hoàn tiền đối soát thanh toán đến muộn',
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['payments-reconciliation'] }),
+    onSuccess: () => {
+      setConfirmRefund(null);
+      qc.invalidateQueries({ queryKey: ['payments-reconciliation'] });
+    },
   });
 
   const doiSoatList = data?.doiSoatBookings ?? [];
@@ -55,7 +59,7 @@ export function ReconciliationPage() {
                     <strong className="text-sky-700">{Number(b.tongTien).toLocaleString('vi-VN')} đ</strong>
                   </div>
                 </div>
-                <Button className="shrink-0" onClick={() => refundMutation.mutate(b.maDatVe)} disabled={refundMutation.isPending}>
+                <Button className="shrink-0" onClick={() => setConfirmRefund(b)} disabled={refundMutation.isPending}>
                   Hoàn tiền đối soát
                 </Button>
               </div>
@@ -99,6 +103,37 @@ export function ReconciliationPage() {
           )}
         </div>
       </div>
+
+      <Modal
+        open={Boolean(confirmRefund)}
+        title="Xác nhận hoàn tiền đối soát"
+        onClose={() => !refundMutation.isPending && setConfirmRefund(null)}
+      >
+        {confirmRefund && (
+          <div className="space-y-4 text-sm">
+            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 space-y-1">
+              <div className="font-semibold">
+                Xác nhận phát lệnh hoàn tiền{' '}
+                <strong>{Number(confirmRefund.tongTien).toLocaleString('vi-VN')} đ</strong> cho khách hàng{' '}
+                <strong>{confirmRefund.khachHang?.hoTen || 'Hành khách'}</strong>?
+              </div>
+              <div className="text-xs font-mono text-amber-800 break-all">Mã đơn: {confirmRefund.maDatVe}</div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" disabled={refundMutation.isPending} onClick={() => setConfirmRefund(null)}>
+                Hủy bỏ
+              </Button>
+              <Button
+                variant="primary"
+                disabled={refundMutation.isPending}
+                onClick={() => refundMutation.mutate(confirmRefund.maDatVe)}
+              >
+                {refundMutation.isPending ? 'Đang hoàn tiền...' : 'Xác nhận hoàn tiền'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

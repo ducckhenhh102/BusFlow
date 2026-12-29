@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Camera, CameraOff, CheckCircle2, QrCode, XCircle } from 'lucide-react';
 import jsQR from 'jsqr';
-import { apiClient, Button, StatusBadge, formatVietnamDateTime } from '@busflow/ui';
+import { apiClient, Button, Modal, StatusBadge, formatVietnamDateTime } from '@busflow/ui';
 
 interface ScanResult {
   ketQua: 'HOP_LE' | 'DA_SU_DUNG' | 'SAI_CHUYEN' | 'CHUA_THANH_TOAN' | 'DA_HUY' | 'KHONG_HOP_LE';
@@ -21,10 +21,12 @@ interface ScanResult {
 }
 
 export function DriverPwaScannerPage() {
+  const qc = useQueryClient();
   const [selectedTripId, setSelectedTripId] = useState('');
   const [qrInput, setQrInput] = useState('');
   const [scanResult, setScanResult] = useState<ScanResult | null>(null);
   const [offlineError, setOfflineError] = useState('');
+  const [confirmTripAction, setConfirmTripAction] = useState<'depart' | 'complete' | null>(null);
 
   // Camera scanner state
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -41,6 +43,7 @@ export function DriverPwaScannerPage() {
   });
 
   const activeTripId = selectedTripId || trips[0]?.maChuyen || '';
+  const activeTrip = trips.find((t) => t.maChuyen === activeTripId);
 
   const { data: manifest, refetch: refetchManifest } = useQuery<any>({
     queryKey: ['boarding-manifest', activeTripId],
@@ -159,12 +162,30 @@ export function DriverPwaScannerPage() {
 
   const departMutation = useMutation({
     mutationFn: async () => apiClient.post(`/api/v1/boarding/trips/${activeTripId}/depart`),
-    onSuccess: () => refetchManifest(),
+    onSuccess: () => {
+      setOfflineError('');
+      setConfirmTripAction(null);
+      qc.invalidateQueries({ queryKey: ['driver-my-trips'] });
+      refetchManifest();
+    },
+    onError: (err: any) => {
+      setConfirmTripAction(null);
+      setOfflineError(err?.response?.data?.message || 'Không thể bắt đầu khởi hành chuyến xe');
+    },
   });
 
   const completeMutation = useMutation({
     mutationFn: async () => apiClient.post(`/api/v1/boarding/trips/${activeTripId}/complete`),
-    onSuccess: () => refetchManifest(),
+    onSuccess: () => {
+      setOfflineError('');
+      setConfirmTripAction(null);
+      qc.invalidateQueries({ queryKey: ['driver-my-trips'] });
+      refetchManifest();
+    },
+    onError: (err: any) => {
+      setConfirmTripAction(null);
+      setOfflineError(err?.response?.data?.message || 'Không thể hoàn thành chuyến xe');
+    },
   });
 
   const handleScanSubmit = (e: React.FormEvent) => {
@@ -334,10 +355,18 @@ export function DriverPwaScannerPage() {
 
         {activeTripId && (
           <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
-            <Button variant="secondary" onClick={() => departMutation.mutate()} disabled={departMutation.isPending}>
+            <Button
+              variant="secondary"
+              onClick={() => setConfirmTripAction('depart')}
+              disabled={departMutation.isPending || activeTrip?.trangThai === 'DANG_CHAY'}
+            >
               Bắt đầu khởi hành
             </Button>
-            <Button variant="secondary" onClick={() => completeMutation.mutate()} disabled={completeMutation.isPending}>
+            <Button
+              variant="secondary"
+              onClick={() => setConfirmTripAction('complete')}
+              disabled={completeMutation.isPending || activeTrip?.trangThai !== 'DANG_CHAY'}
+            >
               Hoàn thành chuyến
             </Button>
           </div>
@@ -372,6 +401,69 @@ export function DriverPwaScannerPage() {
           </div>
         </div>
       )}
+
+      <Modal
+        open={Boolean(confirmTripAction)}
+        title={confirmTripAction === 'depart' ? 'Xác nhận bắt đầu khởi hành' : 'Xác nhận hoàn thành chuyến xe'}
+        onClose={() => !departMutation.isPending && !completeMutation.isPending && setConfirmTripAction(null)}
+      >
+        {confirmTripAction && (
+          <div className="space-y-4 text-sm">
+            <div
+              className={`p-3.5 rounded-xl border space-y-1.5 ${
+                confirmTripAction === 'depart'
+                  ? 'bg-amber-50 border-amber-200 text-amber-950'
+                  : 'bg-sky-50 border-sky-200 text-sky-950'
+              }`}
+            >
+              <div className="font-semibold">
+                {confirmTripAction === 'depart'
+                  ? 'Bạn có chắc chắn muốn chuyển chuyến xe này sang trạng thái Đang chạy?'
+                  : 'Bạn có chắc chắn muốn xác nhận Hoàn thành chuyến xe này?'}
+              </div>
+              {activeTrip && (
+                <div className="text-xs opacity-90">
+                  Chuyến: <strong>{activeTrip.tuyen?.maTuyenCode || activeTrip.maChuyen}</strong>
+                  {activeTrip.gioKhoiHanh ? ` — ${formatVietnamDateTime(activeTrip.gioKhoiHanh)}` : ''}
+                </div>
+              )}
+              {manifest && (
+                <div className="text-xs opacity-90">
+                  Hành khách đã lên xe: <strong>{manifest.daLenXe}/{manifest.tongHanhKhach}</strong>
+                </div>
+              )}
+              <p className="text-xs opacity-80 pt-0.5">
+                {confirmTripAction === 'depart'
+                  ? 'Hệ thống sẽ ghi nhận giờ xuất bến thực tế và cập nhật trạng thái chuyến sang DANG_CHAY.'
+                  : 'Sau khi hoàn thành, chuyến xe sẽ đóng lại (HOAN_THANH), vé hành khách chuyển sang Đã sử dụng và không thể mở lại.'}
+              </p>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="secondary"
+                disabled={departMutation.isPending || completeMutation.isPending}
+                onClick={() => setConfirmTripAction(null)}
+              >
+                Hủy bỏ
+              </Button>
+              <Button
+                variant="primary"
+                disabled={departMutation.isPending || completeMutation.isPending}
+                onClick={() => {
+                  if (confirmTripAction === 'depart') departMutation.mutate();
+                  else completeMutation.mutate();
+                }}
+              >
+                {departMutation.isPending || completeMutation.isPending
+                  ? 'Đang xử lý...'
+                  : confirmTripAction === 'depart'
+                    ? 'Xác nhận khởi hành'
+                    : 'Xác nhận hoàn thành'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }
