@@ -5,10 +5,13 @@
 - **Docker Engine:** `>= 24.0`
 - **Docker Compose:** `>= 2.24.0` (required for `!reset` override semantics in `BusFlow-Infra/docker-compose.prod.yml`)
 - **TLS Certificates:** Mount valid `fullchain.pem` and `privkey.pem` via `TLS_CERTS_DIR` (never commit private keys to Git).
+- **Server-side Secrets:** Store production environment variables in `${DEPLOY_PATH}/.env.prod` (never committed to Git or bundled into release archives).
 
-## 2. Production Network & Port Exposure (QA-028)
+## 2. Production Network, Port Exposure & Decoupled API Startup (QA-028 / QA-034)
 
 `BusFlow-Infra/docker-compose.prod.yml` resets all internal host port mappings (`postgres`, `redis`, `rabbitmq`, `minio`, `api`, `frontend-user`, `frontend-admin`, `landing`). **Only `gateway` publishes ports `80` and `443`.**
+
+Production `api` runs `["node", "dist/main.js"]` directly and **never** executes `prisma migrate deploy` during container boot, preventing preflight bypass and multi-replica migration races.
 
 Verify merged configuration before every rollout:
 
@@ -16,34 +19,70 @@ Verify merged configuration before every rollout:
 powershell -ExecutionPolicy Bypass -File BusFlow-Infra/scripts/verify-prod-compose.ps1
 ```
 
-## 3. Safe Database Upgrade Procedure (QA-030)
+## 3. Traceable Release Bundle & Checksum Verification (QA-034)
+
+Every production deployment packages deployment & migration artifacts (`docker-compose.yml`, `docker-compose.prod.yml`, `gateway.prod.conf`, `preflight.sql`, `backfill-reschedule-binding.sql`, `migrate-prod.sh`, `verify-release-manifest.sh`) alongside a SHA256 `release-manifest.json` bound to an **immutable commit SHA image tag** (`IMAGE_TAG=<sha>`, never `latest`).
+
+```bash
+# Build manifest (CI)
+GHCR_OWNER=<owner> GIT_SHA=<sha> IMAGE_TAG=<sha> bash BusFlow-Infra/scripts/build-release-manifest.sh release-manifest.json
+
+# Verify manifest on target host BEFORE pulling or migrating
+bash BusFlow-Infra/scripts/verify-release-manifest.sh release-manifest.json /path/to/release <sha>
+```
+
+Any missing file, checksum mismatch, tag mismatch, or forbidden secret file (`.env`, `*.pem`, `*.key`) aborts deployment with non-zero exit code.
+
+## 4. Safe Database Upgrade Procedure (QA-030 / QA-033)
+
+Migration scripts NEVER hardcode development credentials and NEVER log passwords or raw `DATABASE_URL`. They support custom PostgreSQL host, port, user, password, database name, and SSL mode, acquire a PostgreSQL session advisory lock (`pg_try_advisory_lock(847291042)`) to block concurrent runners, and distinguish fresh installs (`FRESH_INSTALL=1`) from legacy upgrades.
 
 1. **Take a verified pre-upgrade backup:**
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File BusFlow-Infra/scripts/backup-postgres.ps1
+   ```bash
+   docker run --rm --network "${DOCKER_NETWORK}" -e "DATABASE_URL=${DATABASE_URL}" \
+     postgres:16-alpine pg_dump "${DATABASE_URL}" -Fc > pre-deploy.dump
    ```
-2. **Run migration preflight BEFORE `prisma migrate deploy`:**
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File BusFlow-Infra/scripts/migration-preflight-and-backfill.ps1 -DatabaseName busflow
+2. **Run preflight, advisory-locked migration, and idempotent backfill (Linux / CI):**
+   ```bash
+   export DATABASE_URL="postgresql://<prod_user>:<prod_pass>@<host>:<port>/<prod_db>?sslmode=require"
+   export EXPECTED_DB_NAME="<prod_db>"
+   export MIGRATE_IMAGE="ghcr.io/<owner>/busflow-backend:<sha>"
+   export DOCKER_NETWORK="<compose_network>"
+   bash BusFlow-Infra/scripts/migrate-prod.sh --run-migrate --run-backfill
    ```
-   - If `NEGATIVE_LOYALTY_POINTS > 0`: halt rollout, investigate ledger history (`lich_su_diem_thuong`), resolve via audited accounting adjustment (never silently zero balances).
-   - If `DUPLICATE_ACTIVE_DOI_SOAT_REFUND > 0` or `DUPLICATE_ACTIVE_REQUEST_REFUND > 0`: halt rollout and reconcile duplicate refund records first.
-3. **Apply migrations and safe idempotent backfill:**
+   Or on Windows / PowerShell:
    ```powershell
-   powershell -ExecutionPolicy Bypass -File BusFlow-Infra/scripts/migration-preflight-and-backfill.ps1 -DatabaseName busflow -RunMigrate -RunBackfill
+   powershell -ExecutionPolicy Bypass -File BusFlow-Infra/scripts/migration-preflight-and-backfill.ps1 `
+     -DatabaseUrl $env:DATABASE_URL -ExpectedDbName "<prod_db>" `
+     -MigrateImage "ghcr.io/<owner>/busflow-backend:<sha>" -DockerNetwork "<network>" `
+     -RunMigrate -RunBackfill
    ```
-   - Any remaining `CHO_THANH_TOAN_BU` rows printed by `backfill-reschedule-binding.sql` had `0` or `>1` candidate bookings and MUST be reviewed manually by CSKH/Accounting.
-4. **Verify post-migration health & rollback readiness:**
-   - Check `https://<domain>/health` returns HTTP `200` with `postgres: "up", redis: "up", rabbitmq: "up"`.
-   - Rollback note: Additive migrations (`ma_dat_ve_bu`, `ma_yeu_cau_hoan`, check/unique constraints) are backward-compatible with previous read queries; if rolling back container images, verify the prior image does not violate `chk_khach_hang_tong_diem_non_negative` or `uq_hoan_tien_*`, otherwise restore the pre-upgrade `.dump` using `BusFlow-Infra/scripts/restore-postgres.ps1`.
+   - If `NEGATIVE_LOYALTY_POINTS > 0`, `DUPLICATE_ACTIVE_DOI_SOAT_REFUND > 0`, or `DUPLICATE_ACTIVE_REQUEST_REFUND > 0`: rollout HALTS before `prisma migrate deploy`.
+   - Any remaining `CHO_THANH_TOAN_BU` rows printed by `backfill-reschedule-binding.sql` had `0` or `>1` candidate bookings and require manual CSKH/Accounting review.
 
-## 4. Live Payment Readiness Checklist (QA-031)
+## 5. Refund Crash Recovery & Stale Lease Operations (QA-032)
 
-When `NODE_ENV=production` and `PAYMENT_MODE=live`, BusFlow **refuses to boot or process simulated payments** unless a real merchant provider is configured. Required merchant credentials (never stored in Git):
+Every refund claim records durable metadata on `hoan_tien` (`processing_started_at`, `lease_expires_at`, `claim_version`, `retry_count`, `last_inquiry_at`) using PostgreSQL server `NOW()`. Lease duration is configured via `REFUND_STALE_LEASE_SECONDS` (default `300`).
+
+- If a worker crashes while `trang_thai = 'CHO_HOAN'` (even with `ly_do_loi = NULL`), `POST /api/v1/after-sales/refunds/:maHoanTien/retry` becomes eligible once `lease_expires_at <= NOW()` (or `thoi_gian_cap_nhat` exceeds `REFUND_STALE_LEASE_SECONDS`).
+- Recovery atomically bumps `claim_version` (fencing out any stalled prior worker), queries `inquireRefundStatus(idempotencyKey)` without issuing duplicate `requestRefund` calls, and reconciles `THANH_CONG`, `LOI`, `CHO_HOAN`, or `MANUAL_RECONCILIATION_REQUIRED`.
+- `THANH_CONG` is strictly terminal and can never be downgraded by a late worker.
+
+## 6. Post-Rollout Verification & Rollback
+
+1. **Verify HTTPS endpoints** (strict `--cacert`, never `-k` in production):
+   - `https://<domain>/health` -> HTTP `200` (`postgres: up`, `redis: up`, `rabbitmq: up`)
+   - `https://<domain>/api/v1/routes` -> HTTP `200`
+   - `https://<domain>/`, `/admin/`, `/app/` -> HTTP `200`
+2. **Rollback:**
+   - Application rollback: switch `${DEPLOY_PATH}/current` back to previous `${DEPLOY_PATH}/releases/<prev_sha>` and re-run `docker compose up -d`.
+   - Schema/data rollback: additive migrations (`qa021_024`, `qa027`, `qa032`) are backward-compatible for reads; if full state restore is needed, restore `pre-deploy.dump` via `pg_restore` / `BusFlow-Infra/scripts/restore-postgres.ps1`.
+
+## 7. Live Payment Readiness Checklist (QA-031)
+
+When `NODE_ENV=production` and `PAYMENT_MODE=live`, BusFlow **refuses to boot or process simulated payments** (`UnconfiguredLivePaymentAdapter` fail-closed). Required merchant credentials (never stored in Git):
 
 - `PAYMENT_MODE=live`
 - `PAYMENT_PROVIDER` (`VNPAY` | `MOMO` | `PAYOS` — `SANDBOX` is forbidden)
 - `PAYMENT_WEBHOOK_SECRET` (cryptographically random, `>= 32` characters, non-default)
-- `PAYMENT_MERCHANT_ID` (assigned by provider)
-- `PAYMENT_API_KEY` (assigned by provider)
-- `PAYMENT_API_URL` (official provider production API endpoint)
+- `PAYMENT_MERCHANT_ID`, `PAYMENT_API_KEY`, `PAYMENT_API_URL`

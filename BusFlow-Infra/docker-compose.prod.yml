@@ -33,7 +33,7 @@ services:
     ports: !reset []
     env_file: !reset []
     volumes: !reset []
-    command: ["sh", "-c", "npx prisma migrate deploy && node dist/main.js"]
+    command: ["node", "dist/main.js"]
     environment:
       NODE_ENV: production
       PAYMENT_MODE: ${PAYMENT_MODE:-live}

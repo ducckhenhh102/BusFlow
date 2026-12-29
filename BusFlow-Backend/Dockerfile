@@ -37,4 +37,5 @@ COPY --from=builder /app/dist ./dist
 
 EXPOSE 4000
 
-CMD ["sh", "-c", "npx prisma migrate deploy && node dist/main.js"]
+# QA-034: Migrations are executed via gated preflight->migrate step BEFORE rolling out API replicas
+CMD ["node", "dist/main.js"]

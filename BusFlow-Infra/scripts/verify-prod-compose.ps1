@@ -56,7 +56,12 @@ if ($Cfg.services.api.env_file -and $Cfg.services.api.env_file.Count -gt 0) {
 if ($Cfg.services.api.volumes -and $Cfg.services.api.volumes.Count -gt 0) {
   throw "FORBIDDEN: production api still inherits dev volumes"
 }
+$ApiCmd = ($Cfg.services.api.command -join ' ')
+if ($ApiCmd -match 'prisma\s+migrate\s+deploy') {
+  throw "FORBIDDEN: production api command must not run prisma migrate deploy directly (must use gated migration step)"
+}
 
 Write-Output "PROD_COMPOSE_PORTS_VERIFIED=gateway:[80,443]"
 Write-Output "PROD_COMPOSE_INTERNAL_PORTS=0"
+Write-Output "PROD_COMPOSE_DECOUPLED_MIGRATION=PASS"
 Write-Output "PROD_COMPOSE_CHECK=PASS"

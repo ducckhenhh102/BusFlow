@@ -4,14 +4,17 @@ on:
   workflow_dispatch:
     inputs:
       image_tag:
-        description: "GHCR image tag to deploy"
+        description: "Immutable GHCR image tag (commit SHA) to deploy"
         required: true
-        default: "latest"
       execute_ssh_deploy:
         description: "Execute remote SSH rollout (requires production secrets)"
         type: boolean
         required: false
         default: false
+
+concurrency:
+  group: busflow-production-deploy
+  cancel-in-progress: false
 
 jobs:
   deploy:
@@ -21,7 +24,41 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Validate production Compose configuration and port exposure
+      - name: Enforce immutable image tag for production rollout
+        run: |
+          set -euo pipefail
+          TAG="${{ inputs.image_tag }}"
+          if [[ -z "$TAG" ]]; then
+            echo "ERROR: image_tag is required" >&2
+            exit 1
+          fi
+          if [[ "${{ inputs.execute_ssh_deploy }}" == "true" && ( "$TAG" == "latest" || "$TAG" == "main" ) ]]; then
+            echo "ERROR: Mutable tag '$TAG' is forbidden for production rollout; pass an immutable commit SHA tag." >&2
+            exit 1
+          fi
+
+      - name: Build and verify traceable release bundle with SHA256 manifest
+        env:
+          GHCR_OWNER: ${{ github.repository_owner }}
+          GIT_SHA: ${{ github.sha }}
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist-release
+          bash BusFlow-Infra/scripts/build-release-manifest.sh dist-release/release-manifest.json
+          bash BusFlow-Infra/scripts/verify-release-manifest.sh dist-release/release-manifest.json "${PWD}" "${IMAGE_TAG}"
+          tar -czf dist-release/busflow-release.tar.gz \
+            -C "${PWD}" \
+            BusFlow-Infra/docker-compose.yml \
+            BusFlow-Infra/docker-compose.prod.yml \
+            BusFlow-Infra/nginx/gateway.prod.conf \
+            BusFlow-Backend/prisma/scripts/preflight.sql \
+            BusFlow-Backend/prisma/scripts/backfill-reschedule-binding.sql \
+            BusFlow-Infra/scripts/migrate-prod.sh \
+            BusFlow-Infra/scripts/verify-release-manifest.sh \
+            -C "${PWD}/dist-release" release-manifest.json
+
+      - name: Validate production Compose configuration, port exposure, and decoupled migration
         env:
           GHCR_OWNER: ${{ github.repository_owner }}
           IMAGE_TAG: ${{ inputs.image_tag }}
@@ -47,7 +84,9 @@ jobs:
             if ports:
               exposed[name] = ports
           assert exposed == {"gateway": [80, 443]}, f"Unexpected published ports: {exposed}"
-          print("Verified production Compose ports:", exposed)
+          api_cmd = " ".join(cfg["services"]["api"].get("command", []))
+          assert "prisma migrate deploy" not in api_cmd, f"API startup must not run migrations directly: {api_cmd}"
+          print("Verified production Compose ports & decoupled API startup:", exposed)
           '
 
       - name: Verify production TLS Nginx configuration syntax with upstream DNS
@@ -83,7 +122,18 @@ jobs:
             -v "${CERT_DIR}:/etc/nginx/certs:ro" \
             nginx:alpine nginx -t
 
-      - name: Deploy over SSH
+      - name: Upload verified release bundle to target server
+        if: ${{ inputs.execute_ssh_deploy == true }}
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          source: "dist-release/busflow-release.tar.gz"
+          target: "${{ secrets.DEPLOY_PATH }}/incoming/${{ inputs.image_tag }}"
+          strip_components: 1
+
+      - name: Execute gated rollout over SSH (verify -> preflight -> backup -> migrate -> backfill -> up -> HTTPS verify)
         if: ${{ inputs.execute_ssh_deploy == true }}
         uses: appleboy/ssh-action@v1.0.3
         with:
@@ -92,18 +142,72 @@ jobs:
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           script: |
             set -euo pipefail
-            cd "${{ secrets.DEPLOY_PATH }}"
-            git fetch --tags origin
+            DEPLOY_ROOT="${{ secrets.DEPLOY_PATH }}"
+            IMAGE_TAG="${{ inputs.image_tag }}"
+            GHCR_OWNER="${{ github.repository_owner }}"
+            RELEASE_DIR="${DEPLOY_ROOT}/releases/${IMAGE_TAG}"
+            BUNDLE="${DEPLOY_ROOT}/incoming/${IMAGE_TAG}/busflow-release.tar.gz"
+
+            # 1) Unpack into versioned release directory without touching server .env or TLS certs
+            rm -rf "${RELEASE_DIR}"
+            mkdir -p "${RELEASE_DIR}"
+            tar -xzf "${BUNDLE}" -C "${RELEASE_DIR}"
+
+            # 2) Verify SHA256 checksums of all deployment & migration artifacts
+            bash "${RELEASE_DIR}/BusFlow-Infra/scripts/verify-release-manifest.sh" \
+              "${RELEASE_DIR}/release-manifest.json" "${RELEASE_DIR}" "${IMAGE_TAG}"
+
+            # 3) Load server-side production environment (never committed to Git)
+            if [[ ! -f "${DEPLOY_ROOT}/.env.prod" ]]; then
+              echo "ERROR: Missing server-side ${DEPLOY_ROOT}/.env.prod" >&2
+              exit 1
+            fi
+            set -a
+            source "${DEPLOY_ROOT}/.env.prod"
+            set +a
+            export IMAGE_TAG GHCR_OWNER
+            export TLS_CERTS_DIR="${TLS_CERTS_DIR:-${DEPLOY_ROOT}/certs}"
+
+            # 4) Authenticate and pull immutable release images
             echo "${{ secrets.GHCR_PULL_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-            export IMAGE_TAG="${{ inputs.image_tag }}"
-            docker compose -f BusFlow-Infra/docker-compose.yml -f BusFlow-Infra/docker-compose.prod.yml pull
-            docker compose -f BusFlow-Infra/docker-compose.yml -f BusFlow-Infra/docker-compose.prod.yml up -d
+            COMPOSE_ARGS=(-f "${RELEASE_DIR}/BusFlow-Infra/docker-compose.yml" -f "${RELEASE_DIR}/BusFlow-Infra/docker-compose.prod.yml")
+            docker compose "${COMPOSE_ARGS[@]}" pull
+
+            # 5) Ensure backing stateful services are running before preflight/backup/migration
+            docker compose "${COMPOSE_ARGS[@]}" up -d postgres redis rabbitmq minio
+
+            # 6) Take verified pre-upgrade PostgreSQL backup before any schema mutation
+            BACKUP_DIR="${DEPLOY_ROOT}/backups"
+            mkdir -p "${BACKUP_DIR}"
+            BACKUP_FILE="${BACKUP_DIR}/pre-deploy-${IMAGE_TAG}-$(date -u +%Y%m%dT%H%M%SZ).dump"
+            docker run --rm --network "${DOCKER_NETWORK:-busflow_backend}" \
+              -e "DATABASE_URL=${DATABASE_URL}" \
+              postgres:16-alpine pg_dump "${DATABASE_URL}" -Fc > "${BACKUP_FILE}"
+            test -s "${BACKUP_FILE}"
+
+            # 7) Mandatory gated Preflight -> Advisory Lock -> Prisma Migrate -> Idempotent Backfill
+            export MIGRATE_IMAGE="ghcr.io/${GHCR_OWNER}/busflow-backend:${IMAGE_TAG}"
+            export DOCKER_NETWORK="${DOCKER_NETWORK:-busflow_backend}"
+            bash "${RELEASE_DIR}/BusFlow-Infra/scripts/migrate-prod.sh" --run-migrate --run-backfill
+
+            # 8) Roll out application & gateway containers
+            docker compose "${COMPOSE_ARGS[@]}" up -d api frontend-user frontend-admin landing gateway
+
+            # 9) Verify HTTPS gateway endpoints with strict TLS verification
+            CA_CERT="${TLS_CA_CERT:-${TLS_CERTS_DIR}/fullchain.pem}"
+            TARGET_HOST="${DEPLOY_DOMAIN:-127.0.0.1}"
             for i in $(seq 1 30); do
-              if curl -fsS --max-time 5 --cacert "${TLS_CA_CERT:-./BusFlow-Infra/nginx/certs/fullchain.pem}" "https://${DEPLOY_DOMAIN:-127.0.0.1}/health" >/dev/null; then
-                echo "Production HTTPS gateway health check passed"
+              if curl -fsS --max-time 5 --cacert "${CA_CERT}" "https://${TARGET_HOST}/health" >/dev/null \
+                && curl -fsS --max-time 5 --cacert "${CA_CERT}" "https://${TARGET_HOST}/api/v1/routes" >/dev/null \
+                && curl -fsS --max-time 5 --cacert "${CA_CERT}" "https://${TARGET_HOST}/" >/dev/null \
+                && curl -fsS --max-time 5 --cacert "${CA_CERT}" "https://${TARGET_HOST}/admin/" >/dev/null \
+                && curl -fsS --max-time 5 --cacert "${CA_CERT}" "https://${TARGET_HOST}/app/" >/dev/null; then
+                ln -sfn "${RELEASE_DIR}" "${DEPLOY_ROOT}/current"
+                echo "Production rollout verified and finalized for release ${IMAGE_TAG}"
                 exit 0
               fi
               sleep 2
             done
-            echo "Production HTTPS gateway failed health check after rollout" >&2
+
+            echo "Production HTTPS verification failed after rollout; current symlink NOT updated." >&2
             exit 1
