@@ -8,28 +8,17 @@ import { SearchPage } from './pages/SearchPage';
 import { TripSeatMapPage } from './pages/TripSeatMapPage';
 import { CancelReschedulePage } from './pages/CancelReschedulePage';
 import { ReviewTripPage } from './pages/ReviewTripPage';
+import { AuthPage, PassengerAuthForm } from './pages/AuthPage';
 import { ChatbotWidget } from './components/ChatbotWidget';
 
 export function App() {
-  const { user, login, logout } = useAuth();
-  const [loginOpen, setLoginOpen] = useState(false);
-  const [tenDangNhap, setTenDangNhap] = useState('0912345678');
-  const [matKhau, setMatKhau] = useState('BusFlow@2026!');
-  const [loginErr, setLoginErr] = useState('');
-  const [submitting, setSubmitting] = useState(false);
+  const { user, logout } = useAuth();
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
 
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoginErr('');
-    setSubmitting(true);
-    try {
-      await login(tenDangNhap, matKhau);
-      setLoginOpen(false);
-    } catch {
-      setLoginErr('Sai số điện thoại hoặc mật khẩu. Vui lòng kiểm tra lại.');
-    } finally {
-      setSubmitting(false);
-    }
+  const openAuth = (mode: 'login' | 'register') => {
+    setAuthMode(mode);
+    setAuthModalOpen(true);
   };
 
   const navCls = ({ isActive }: { isActive: boolean }) =>
@@ -88,9 +77,14 @@ export function App() {
                 </button>
               </div>
             ) : (
-              <Button variant="primary" onClick={() => setLoginOpen(true)} className="px-4 py-2 text-sm">
-                Đăng nhập
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button variant="secondary" onClick={() => openAuth('register')} className="px-3.5 py-2 text-sm">
+                  Đăng ký
+                </Button>
+                <Button variant="primary" onClick={() => openAuth('login')} className="px-4 py-2 text-sm">
+                  Đăng nhập
+                </Button>
+              </div>
             )}
           </div>
         </div>
@@ -105,6 +99,8 @@ export function App() {
       <main className="flex-1">
         <Routes>
           <Route path="/" element={<SearchPage />} />
+          <Route path="/login" element={<AuthPage initialMode="login" />} />
+          <Route path="/register" element={<AuthPage initialMode="register" />} />
           <Route path="/trips/:maChuyen/seats" element={<TripSeatMapPage />} />
           <Route path="/checkout/:maDatVe" element={<CheckoutPage />} />
           <Route path="/sandbox-pay" element={<SandboxPayPage />} />
@@ -128,40 +124,16 @@ export function App() {
         </div>
       </footer>
 
-      <Modal open={loginOpen} title="Đăng nhập tài khoản hành khách" onClose={() => setLoginOpen(false)}>
-        <form onSubmit={handleLogin} className="space-y-4">
-          {loginErr && (
-            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700">
-              {loginErr}
-            </div>
-          )}
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1.5">Số điện thoại</label>
-            <input
-              className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/25 focus:border-sky-500"
-              value={tenDangNhap}
-              onChange={(e) => setTenDangNhap(e.target.value)}
-              required
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1.5">Mật khẩu</label>
-            <input
-              type="password"
-              className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/25 focus:border-sky-500"
-              value={matKhau}
-              onChange={(e) => setMatKhau(e.target.value)}
-              required
-            />
-          </div>
-          <div className="p-3 rounded-xl bg-sky-50/70 border border-sky-100 text-xs text-slate-600">
-            Tài khoản thử nghiệm: <strong className="text-slate-900">0912345678</strong> · Mật khẩu:{' '}
-            <strong className="text-slate-900">BusFlow@2026!</strong>
-          </div>
-          <Button type="submit" variant="primary" className="w-full py-2.5" disabled={submitting}>
-            {submitting ? 'Đang đăng nhập...' : 'Đăng nhập'}
-          </Button>
-        </form>
+      <Modal
+        open={authModalOpen}
+        title={authMode === 'login' ? 'Đăng nhập tài khoản hành khách' : 'Đăng ký tài khoản hành khách'}
+        onClose={() => setAuthModalOpen(false)}
+      >
+        <PassengerAuthForm
+          mode={authMode}
+          onModeChange={setAuthMode}
+          onSuccess={() => setAuthModalOpen(false)}
+        />
       </Modal>
 
       <ChatbotWidget />
