@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiClient, Button } from '@busflow/ui';
+import { apiClient, Button, formatVietnamDateTime } from '@busflow/ui';
 
 export function SurchargesPage() {
   const qc = useQueryClient();
@@ -16,6 +16,17 @@ export function SurchargesPage() {
     queryFn: async () => (await apiClient.get('/api/v1/surcharges')).data,
   });
 
+  const { data: schedules = [] } = useQuery<any[]>({
+    queryKey: ['surcharges-schedules'],
+    queryFn: async () => (await apiClient.get('/api/v1/schedules')).data,
+  });
+
+  useEffect(() => {
+    if (!form.maChuyen && schedules.length > 0) {
+      setForm((prev) => ({ ...prev, maChuyen: schedules[0].maChuyen }));
+    }
+  }, [schedules, form.maChuyen]);
+
   const createMutation = useMutation({
     mutationFn: async () => apiClient.post('/api/v1/surcharges', form),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['surcharges-list'] }),
@@ -29,7 +40,17 @@ export function SurchargesPage() {
           <p className="text-xs text-slate-500 mt-0.5">Phụ thu hành lý quá cước hoặc biên bản phạt phát sinh theo chuyến</p>
         </div>
         <div className="space-y-3">
-          <input placeholder="Mã chuyến (UUID)" className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500" value={form.maChuyen} onChange={(e) => setForm({ ...form, maChuyen: e.target.value })} />
+          <select className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500" value={form.maChuyen} onChange={(e) => setForm({ ...form, maChuyen: e.target.value })}>
+            {schedules.length === 0 ? (
+              <option value="">Chọn chuyến xe</option>
+            ) : (
+              schedules.map((t: any) => (
+                <option key={t.maChuyen} value={t.maChuyen}>
+                  {t.tuyen?.maTuyenCode} · {t.gioKhoiHanh ? formatVietnamDateTime(t.gioKhoiHanh) : ''} · {t.xe?.bienSo}
+                </option>
+              ))
+            )}
+          </select>
           <select className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500" value={form.loai} onChange={(e) => setForm({ ...form, loai: e.target.value as any })}>
             <option value="PHU_THU_HANH_LY">Phụ thu hành lý</option>
             <option value="PHAT_VI_PHAM">Phạt vi phạm</option>

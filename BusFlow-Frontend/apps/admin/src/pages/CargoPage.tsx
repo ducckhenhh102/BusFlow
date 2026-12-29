@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiClient, Button } from '@busflow/ui';
+import { apiClient, Button, formatVietnamDateTime } from '@busflow/ui';
 
 export function CargoPage() {
   const qc = useQueryClient();
@@ -19,6 +19,17 @@ export function CargoPage() {
     queryKey: ['cargo-list'],
     queryFn: async () => (await apiClient.get('/api/v1/cargo')).data,
   });
+
+  const { data: schedules = [] } = useQuery<any[]>({
+    queryKey: ['cargo-schedules'],
+    queryFn: async () => (await apiClient.get('/api/v1/schedules')).data,
+  });
+
+  useEffect(() => {
+    if (!form.maChuyen && schedules.length > 0) {
+      setForm((prev) => ({ ...prev, maChuyen: schedules[0].maChuyen }));
+    }
+  }, [schedules, form.maChuyen]);
 
   const createMutation = useMutation({
     mutationFn: async () => (await apiClient.post('/api/v1/cargo', form)).data,
@@ -50,7 +61,17 @@ export function CargoPage() {
           </div>
         )}
         <div className="space-y-3">
-          <input placeholder="Mã chuyến (UUID)" className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500" value={form.maChuyen} onChange={(e) => setForm({ ...form, maChuyen: e.target.value })} />
+          <select className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500" value={form.maChuyen} onChange={(e) => setForm({ ...form, maChuyen: e.target.value })}>
+            {schedules.length === 0 ? (
+              <option value="">Chọn chuyến xe</option>
+            ) : (
+              schedules.map((t: any) => (
+                <option key={t.maChuyen} value={t.maChuyen}>
+                  {t.tuyen?.maTuyenCode} · {t.gioKhoiHanh ? formatVietnamDateTime(t.gioKhoiHanh) : ''} · {t.xe?.bienSo}
+                </option>
+              ))
+            )}
+          </select>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <input placeholder="Người gửi" className="border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500" value={form.nguoiGui} onChange={(e) => setForm({ ...form, nguoiGui: e.target.value })} />
             <input placeholder="SĐT người gửi" className="border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500" value={form.sdtNguoiGui} onChange={(e) => setForm({ ...form, sdtNguoiGui: e.target.value })} />
