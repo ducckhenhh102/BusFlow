@@ -19,23 +19,24 @@ Verify merged configuration before every rollout:
 powershell -ExecutionPolicy Bypass -File BusFlow-Infra/scripts/verify-prod-compose.ps1
 ```
 
-## 3. Traceable Release Bundle & Checksum Verification (QA-034)
+## 3. Traceable Release Bundle & Checksum Verification (QA-034 / QA-037 / QA-038)
 
-Every production deployment packages deployment & migration artifacts (`docker-compose.yml`, `docker-compose.prod.yml`, `gateway.prod.conf`, `preflight.sql`, `backfill-reschedule-binding.sql`, `migrate-prod.sh`, `verify-release-manifest.sh`) alongside a SHA256 `release-manifest.json` bound to an **immutable commit SHA image tag** (`IMAGE_TAG=<sha>`, never `latest`).
+Every production deployment checks out the exact requested **40-character lowercase hex commit SHA** (`IMAGE_TAG=<40-hex-sha>`, rejecting `latest`, `main`, `dev`, `staging`, or mismatched SHA) and packages all 9 static deployment, PostgreSQL init, and migration artifacts (`docker-compose.yml`, `docker-compose.prod.yml`, `gateway.prod.conf`, `postgres/init.sql`, `preflight.sql`, `backfill-reschedule-binding.sql`, `migrate-prod.sh`, `migration-runner.js`, `verify-release-manifest.sh`) alongside a SHA256 `release-manifest.json`.
 
 ```bash
-# Build manifest (CI)
-GHCR_OWNER=<owner> GIT_SHA=<sha> IMAGE_TAG=<sha> bash BusFlow-Infra/scripts/build-release-manifest.sh release-manifest.json
+# Build manifest (enforces repo HEAD == GIT_SHA == IMAGE_TAG == 40-char hex)
+GHCR_OWNER=<owner> GIT_SHA=<40-hex-sha> IMAGE_TAG=<40-hex-sha> \
+  bash BusFlow-Infra/scripts/build-release-manifest.sh release-manifest.json
 
 # Verify manifest on target host BEFORE pulling or migrating
-bash BusFlow-Infra/scripts/verify-release-manifest.sh release-manifest.json /path/to/release <sha>
+bash BusFlow-Infra/scripts/verify-release-manifest.sh release-manifest.json /path/to/release <40-hex-sha>
 ```
 
-Any missing file, checksum mismatch, tag mismatch, or forbidden secret file (`.env`, `*.pem`, `*.key`) aborts deployment with non-zero exit code.
+Any SHA mismatch, image version mismatch, missing required artifact (including `postgres/init.sql`), checksum mismatch, or forbidden secret file (`.env`, `*.pem`, `*.key`) aborts deployment with non-zero exit code.
 
-## 4. Safe Database Upgrade Procedure (QA-030 / QA-033)
+## 4. Safe Database Upgrade Procedure (QA-030 / QA-033 / QA-036 / QA-039)
 
-Migration scripts NEVER hardcode development credentials and NEVER log passwords or raw `DATABASE_URL`. They support custom PostgreSQL host, port, user, password, database name, and SSL mode, acquire a PostgreSQL session advisory lock (`pg_try_advisory_lock(847291042)`) to block concurrent runners, and distinguish fresh installs (`FRESH_INSTALL=1`) from legacy upgrades.
+Migration scripts NEVER hardcode development credentials, NEVER pass `DATABASE_URL` or passwords in CLI arguments (credentials are passed strictly via restricted temporary `--env-file` and cleaned up on exit), and NEVER log secrets. `migration-runner.js` holds a PostgreSQL session advisory lock (`pg_try_advisory_lock(847291042)`) on a live `pg.Client` session for the exact duration of `preflight -> prisma migrate deploy -> backfill` and releases it immediately via `pg_advisory_unlock` + `client.end()` in `finally` and on `SIGINT`/`SIGTERM` (zero `pg_sleep(600)` or orphan locks).
 
 1. **Take a verified pre-upgrade backup:**
    ```bash
