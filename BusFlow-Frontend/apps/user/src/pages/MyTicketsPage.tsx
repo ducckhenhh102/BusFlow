@@ -62,6 +62,18 @@ export function MyTicketsPage() {
   const [passTicket, setPassTicket] = useState<any | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [qrLoading, setQrLoading] = useState(false);
+  const [copiedQr, setCopiedQr] = useState<string>('');
+
+  const copyQrCode = async (maQr: string) => {
+    try {
+      await navigator.clipboard.writeText(maQr);
+      setCopiedQr(maQr);
+      window.setTimeout(() => setCopiedQr((prev) => (prev === maQr ? '' : prev)), 2000);
+    } catch {
+      // Fallback for non-secure contexts
+      window.prompt('Sao chép đầy đủ mã QR bên dưới:', maQr);
+    }
+  };
 
   const openBoardingPass = async (ticket: any) => {
     setPassTicket(ticket);
@@ -276,8 +288,17 @@ export function MyTicketsPage() {
                               : 'Vé đã được đổi sang chuyến/ghế mới — vui lòng dùng mã QR của vé mới'}
                           </div>
                         ) : (
-                          <div className="font-mono text-xs bg-slate-50 text-slate-700 border border-slate-200 px-3 py-1.5 rounded-lg inline-block break-all max-w-full">
-                            {t.maQr}
+                          <div className="flex flex-wrap items-center gap-2">
+                            <div className="font-mono text-xs bg-slate-50 text-slate-700 border border-slate-200 px-3 py-1.5 rounded-lg inline-block break-all max-w-full">
+                              {t.maQr}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => copyQrCode(t.maQr)}
+                              className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold transition-colors shrink-0"
+                            >
+                              {copiedQr === t.maQr ? 'Đã sao chép ✓' : 'Sao chép mã'}
+                            </button>
                           </div>
                         )}
                       </div>
@@ -412,6 +433,13 @@ export function MyTicketsPage() {
                 <div className="text-[11px] font-mono text-slate-500 break-all text-center px-2">
                   {passTicket.maQr}
                 </div>
+                <button
+                  type="button"
+                  onClick={() => copyQrCode(passTicket.maQr)}
+                  className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold transition-colors"
+                >
+                  {copiedQr === passTicket.maQr ? 'Đã sao chép mã QR ✓' : 'Sao chép đầy đủ mã QR'}
+                </button>
                 <p className="text-xs text-slate-500 text-center">
                   Đưa mã QR này cho tài xế hoặc nhân viên soát vé khi lên xe.
                 </p>

@@ -14,6 +14,9 @@ interface ScanResult {
     tramLen?: string;
     tramXuong?: string;
     daQuetLuc?: string | null;
+    maChuyenVe?: string;
+    maTuyenCode?: string | null;
+    gioKhoiHanh?: string | null;
   };
 }
 
@@ -127,7 +130,7 @@ export function DriverPwaScannerPage() {
           ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
           const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
           const decoded = jsQR(imageData.data, imageData.width, imageData.height, {
-            inversionAttempts: 'dontInvert',
+            inversionAttempts: 'attemptBoth',
           });
 
           if (decoded?.data) {
@@ -197,7 +200,8 @@ export function DriverPwaScannerPage() {
           ) : (
             trips.map((t) => (
               <option key={t.maChuyen} value={t.maChuyen}>
-                {t.tuyen?.maTuyenCode || t.maChuyen} — {t.gioKhoiHanh ? formatVietnamDateTime(t.gioKhoiHanh) : ''} ({t.trangThai})
+                {t.tuyen?.maTuyenCode || t.maChuyen} — {t.gioKhoiHanh ? formatVietnamDateTime(t.gioKhoiHanh) : ''} ({t.trangThai}
+                {typeof t.soVeDaBan === 'number' ? ` • ${t.soVeDaBan} vé` : ''})
               </option>
             ))
           )}
@@ -289,12 +293,39 @@ export function DriverPwaScannerPage() {
                         ? 'Vé đã bị hủy / đã đổi'
                         : 'Mã QR không hợp lệ'}
               </div>
+              {scanResult.ketQua === 'KHONG_HOP_LE' && (
+                <div className="mt-1 text-xs text-rose-700">
+                  Vui lòng quét mã QR hoặc dán đầy đủ chuỗi mã dạng <span className="font-mono">BF.&lt;mã vé&gt;.&lt;nonce&gt;.&lt;chữ ký&gt;</span>.
+                </div>
+              )}
               {scanResult.ve && (
                 <div className="mt-1 space-y-0.5 text-xs">
                   {scanResult.ve.soGhe && <div>Ghế: <strong>{scanResult.ve.soGhe}</strong></div>}
                   {scanResult.ve.hoTen && <div>Hành khách: {scanResult.ve.hoTen}</div>}
                   {scanResult.ve.tramLen && <div>Đón/Trả: {scanResult.ve.tramLen} → {scanResult.ve.tramXuong}</div>}
                   {scanResult.ve.daQuetLuc && <div>Đã quét lúc: {formatVietnamDateTime(scanResult.ve.daQuetLuc)}</div>}
+                  {scanResult.ketQua === 'SAI_CHUYEN' && scanResult.ve.maChuyenVe && (
+                    <div className="pt-2 space-y-1.5">
+                      <div className="font-semibold text-rose-800">
+                        Vé này thuộc chuyến: {scanResult.ve.maTuyenCode || 'Chuyến khác'}
+                        {scanResult.ve.gioKhoiHanh ? ` — ${formatVietnamDateTime(scanResult.ve.gioKhoiHanh)}` : ''}
+                      </div>
+                      {trips.some((t) => t.maChuyen === scanResult.ve?.maChuyenVe) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (scanResult.ve?.maChuyenVe) {
+                              setSelectedTripId(scanResult.ve.maChuyenVe);
+                              setScanResult(null);
+                            }
+                          }}
+                          className="inline-flex items-center px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs transition-colors"
+                        >
+                          Chuyển sang đúng chuyến của vé này
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

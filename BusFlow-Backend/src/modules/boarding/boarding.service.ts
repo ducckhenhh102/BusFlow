@@ -58,11 +58,26 @@ export class BoardingService {
         include: {
           tuyen: true,
           xe: true,
+          _count: {
+            select: {
+              chiTietDatVes: {
+                where: {
+                  trangThai: {
+                    in: [TrangThaiChiTietDatVe.DA_THANH_TOAN, TrangThaiChiTietDatVe.DA_LEN_XE],
+                  },
+                },
+              },
+            },
+          },
         },
         orderBy: { gioKhoiHanh: 'asc' },
         take: 50,
       });
-      return trips.map((chuyen) => ({ nhiemVu: 'ADMIN', ...chuyen }));
+      return trips.map(({ _count, ...chuyen }) => ({
+        nhiemVu: 'ADMIN',
+        soVeDaBan: _count.chiTietDatVes,
+        ...chuyen,
+      }));
     }
 
     const nhanVien = await this.prisma.nhanVien.findUnique({ where: { maNguoiDung: user.sub } });
@@ -142,6 +157,7 @@ export class BoardingService {
             ghe: true,
             tramLen: true,
             tramXuong: true,
+            chuyen: { include: { tuyen: true } },
             datVe: { include: { khachHang: true } },
           },
         },
@@ -185,7 +201,12 @@ export class BoardingService {
       return {
         ketQua: KetQuaSoatVe.SAI_CHUYEN,
         message: 'Vé thuộc chuyến xe khác',
-        ve: baseInfo,
+        ve: {
+          ...baseInfo,
+          maChuyenVe: ve.chiTiet.maChuyen,
+          maTuyenCode: ve.chiTiet.chuyen?.tuyen?.maTuyenCode ?? null,
+          gioKhoiHanh: ve.chiTiet.chuyen?.gioKhoiHanh?.toISOString() ?? null,
+        },
       };
     }
 
