@@ -21,35 +21,67 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Validate production Compose configuration
+      - name: Validate production Compose configuration and port exposure
         env:
           GHCR_OWNER: ${{ github.repository_owner }}
           IMAGE_TAG: ${{ inputs.image_tag }}
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          DATABASE_READ_URL: ${{ secrets.DATABASE_READ_URL }}
-          REDIS_URL: ${{ secrets.REDIS_URL }}
-          RABBITMQ_URL: ${{ secrets.RABBITMQ_URL }}
-          MINIO_ACCESS_KEY: ${{ secrets.MINIO_ACCESS_KEY }}
-          MINIO_SECRET_KEY: ${{ secrets.MINIO_SECRET_KEY }}
-          JWT_SECRET: ${{ secrets.JWT_SECRET }}
-          JWT_REFRESH_SECRET: ${{ secrets.JWT_REFRESH_SECRET }}
-          QR_HMAC_SECRET: ${{ secrets.QR_HMAC_SECRET }}
-          PAYMENT_WEBHOOK_SECRET: ${{ secrets.PAYMENT_WEBHOOK_SECRET }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL || 'postgresql://placeholder:placeholder@postgres:5432/busflow' }}
+          DATABASE_READ_URL: ${{ secrets.DATABASE_READ_URL || 'postgresql://placeholder:placeholder@postgres:5432/busflow' }}
+          REDIS_URL: ${{ secrets.REDIS_URL || 'redis://redis:6379' }}
+          RABBITMQ_URL: ${{ secrets.RABBITMQ_URL || 'amqp://placeholder:placeholder@rabbitmq:5672' }}
+          MINIO_ACCESS_KEY: ${{ secrets.MINIO_ACCESS_KEY || 'placeholder-access-key' }}
+          MINIO_SECRET_KEY: ${{ secrets.MINIO_SECRET_KEY || 'placeholder-secret-key' }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET || 'placeholder-jwt-secret-minimum-32-characters' }}
+          JWT_REFRESH_SECRET: ${{ secrets.JWT_REFRESH_SECRET || 'placeholder-refresh-secret-minimum-32-chars' }}
+          QR_HMAC_SECRET: ${{ secrets.QR_HMAC_SECRET || 'placeholder-qr-secret-minimum-32-characters' }}
+          PAYMENT_WEBHOOK_SECRET: ${{ secrets.PAYMENT_WEBHOOK_SECRET || 'placeholder-webhook-secret-minimum-32-chars' }}
         run: |
-          docker compose -f BusFlow-Infra/docker-compose.yml -f BusFlow-Infra/docker-compose.prod.yml config > /dev/null
+          set -euo pipefail
+          docker compose -f BusFlow-Infra/docker-compose.yml -f BusFlow-Infra/docker-compose.prod.yml config --format json | python3 -c '
+          import json, sys
+          cfg = json.load(sys.stdin)
+          exposed = {}
+          for name, svc in cfg.get("services", {}).items():
+            assert svc.get("network_mode") != "host", f"{name} uses host network"
+            ports = sorted(int(p["published"]) for p in svc.get("ports", []) if p.get("published"))
+            if ports:
+              exposed[name] = ports
+          assert exposed == {"gateway": [80, 443]}, f"Unexpected published ports: {exposed}"
+          print("Verified production Compose ports:", exposed)
+          '
 
-      - name: Verify production TLS Nginx configuration syntax
+      - name: Verify production TLS Nginx configuration syntax with upstream DNS
         run: |
-          mkdir -p /tmp/busflow-certs
+          set -euo pipefail
+          NET="busflow-nginx-ci-${GITHUB_RUN_ID:-local}"
+          UPSTREAM="busflow-nginx-upstream-${GITHUB_RUN_ID:-local}"
+          CERT_DIR="$(mktemp -d)"
+          cleanup() {
+            docker rm -f "$UPSTREAM" >/dev/null 2>&1 || true
+            docker network rm "$NET" >/dev/null 2>&1 || true
+            rm -rf "$CERT_DIR"
+          }
+          trap cleanup EXIT
+
           openssl req -x509 -nodes -newkey rsa:2048 -days 1 \
-            -keyout /tmp/busflow-certs/privkey.pem \
-            -out /tmp/busflow-certs/fullchain.pem \
+            -keyout "$CERT_DIR/privkey.pem" \
+            -out "$CERT_DIR/fullchain.pem" \
             -subj "/CN=localhost"
-          docker run --rm \
+
+          docker network create "$NET" >/dev/null
+          docker run -d --name "$UPSTREAM" \
+            --network "$NET" \
+            --network-alias api \
+            --network-alias frontend-admin \
+            --network-alias frontend-user \
+            --network-alias landing \
+            --network-alias minio \
+            alpine:3.20 sleep 120 >/dev/null
+
+          docker run --rm --network "$NET" \
             -v "${PWD}/BusFlow-Infra/nginx/gateway.prod.conf:/etc/nginx/conf.d/default.conf:ro" \
-            -v "/tmp/busflow-certs:/etc/nginx/certs:ro" \
+            -v "${CERT_DIR}:/etc/nginx/certs:ro" \
             nginx:alpine nginx -t
-          rm -rf /tmp/busflow-certs
 
       - name: Deploy over SSH
         if: ${{ inputs.execute_ssh_deploy == true }}
@@ -59,17 +91,19 @@ jobs:
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           script: |
-            set -e
+            set -euo pipefail
             cd "${{ secrets.DEPLOY_PATH }}"
+            git fetch --tags origin
             echo "${{ secrets.GHCR_PULL_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
             export IMAGE_TAG="${{ inputs.image_tag }}"
             docker compose -f BusFlow-Infra/docker-compose.yml -f BusFlow-Infra/docker-compose.prod.yml pull
             docker compose -f BusFlow-Infra/docker-compose.yml -f BusFlow-Infra/docker-compose.prod.yml up -d
             for i in $(seq 1 30); do
-              if curl -fsS http://127.0.0.1:4000/health; then
+              if curl -fsS --max-time 5 --cacert "${TLS_CA_CERT:-./BusFlow-Infra/nginx/certs/fullchain.pem}" "https://${DEPLOY_DOMAIN:-127.0.0.1}/health" >/dev/null; then
+                echo "Production HTTPS gateway health check passed"
                 exit 0
               fi
               sleep 2
             done
-            echo "Production API failed health check after rollout" >&2
+            echo "Production HTTPS gateway failed health check after rollout" >&2
             exit 1
