@@ -11,6 +11,7 @@ WORKDIR /app/apps/landing
 ENV NODE_ENV=production
 COPY --from=builder /app/apps/landing/package.json ./package.json
 COPY --from=builder /app/apps/landing/node_modules ./node_modules
+COPY --from=builder /app/apps/landing/public ./public
 COPY --from=builder /app/apps/landing/.next ./.next
 EXPOSE 3000
 CMD ["npm", "run", "start"]

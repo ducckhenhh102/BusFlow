@@ -3,7 +3,38 @@ interface FeaturedRoute {
   maTuyenCode: string;
   benDi?: string;
   benDen?: string;
-  tuyenTrams?: Array<{ thuTuDung?: number; tram?: { maTram?: string; tenTram: string } }>;
+  cuLy?: number;
+  giaToiThieu?: string | number;
+  tuyenTrams?: Array<{
+    thuTuDung?: number;
+    thoiGianDuKienPhut?: number;
+    giaTichLuyTuDau?: string | number;
+    tram?: { maTram?: string; tenTram: string; tinhThanh?: string };
+  }>;
+}
+
+const ROUTE_IMAGES: Record<string, { src: string; tag: string; fallbackDuration: string }> = {
+  'HN-HP': { src: '/images/route-haiphong.jpg', tag: 'Biển đảo & Cảng biển', fallbackDuration: '~2 giờ' },
+  'HN-SAPA': { src: '/images/route-sapa.jpg', tag: 'Du lịch Tây Bắc', fallbackDuration: '~5 giờ 30p' },
+  'HN-VINH': { src: '/images/route-vinh.jpg', tag: 'Miền Trung biển xanh', fallbackDuration: '~5 giờ 30p' },
+};
+
+function formatRouteDuration(r: FeaturedRoute): string {
+  const stops = r.tuyenTrams ?? [];
+  const lastMin = stops.reduce((max, s) => Math.max(max, Number(s.thoiGianDuKienPhut || 0)), 0);
+  if (lastMin > 0) {
+    const h = Math.floor(lastMin / 60);
+    const m = lastMin % 60;
+    return m > 0 ? `${h}g ${m}p` : `${h} giờ`;
+  }
+  return ROUTE_IMAGES[r.maTuyenCode]?.fallbackDuration || 'Chạy hằng ngày';
+}
+
+function getRouteStartPrice(r: FeaturedRoute): number {
+  const stops = r.tuyenTrams ?? [];
+  const maxAccum = stops.reduce((max, s) => Math.max(max, Number(s.giaTichLuyTuDau || 0)), 0);
+  if (maxAccum > 0) return maxAccum;
+  return Number(r.giaToiThieu || 150000);
 }
 
 async function getFeaturedRoutes(): Promise<FeaturedRoute[]> {
@@ -20,15 +51,42 @@ async function getFeaturedRoutes(): Promise<FeaturedRoute[]> {
 
 export default async function HomePage() {
   const routes = await getFeaturedRoutes();
+  const stopMap = new Map<string, { maTram: string; tenTram: string; tinhThanh?: string }>();
+  for (const r of routes) {
+    for (const ts of r.tuyenTrams ?? []) {
+      const id = ts.tram?.maTram;
+      if (id && !stopMap.has(id)) {
+        stopMap.set(id, {
+          maTram: id,
+          tenTram: ts.tram?.tenTram || id,
+          tinhThanh: ts.tram?.tinhThanh,
+        });
+      }
+    }
+  }
+  const allStops = Array.from(stopMap.values());
+  const defaultFrom = routes[0]?.tuyenTrams?.[0]?.tram?.maTram || '';
+  const defaultTo = routes[0]?.tuyenTrams?.[(routes[0]?.tuyenTrams?.length || 1) - 1]?.tram?.maTram || '';
+  const tomorrow = new Date(Date.now() + 24 * 3600 * 1000).toISOString().slice(0, 10);
+
+  const displayRoutes: FeaturedRoute[] =
+    routes.length > 0
+      ? routes
+      : [
+          { maTuyen: 'd1', maTuyenCode: 'HN-HP', benDi: 'Hà Nội', benDen: 'Hải Phòng', cuLy: 120, giaToiThieu: 150000 },
+          { maTuyen: 'd2', maTuyenCode: 'HN-SAPA', benDi: 'Hà Nội', benDen: 'Sa Pa', cuLy: 320, giaToiThieu: 250000 },
+          { maTuyen: 'd3', maTuyenCode: 'HN-VINH', benDi: 'Hà Nội', benDen: 'Vinh', cuLy: 310, giaToiThieu: 300000 },
+        ];
 
   return (
     <div>
+      {/* STICKY HEADER */}
       <div className="bf-header-wrap">
         <div className="bf-container">
           <header className="bf-nav">
             <a href="/" className="bf-brand">
               <span className="bf-brand-mark" aria-hidden="true">
-                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M8 6v6" />
                   <path d="M15 6v6" />
                   <path d="M2 12h19.6" />
@@ -38,214 +96,368 @@ export default async function HomePage() {
                   <circle cx="16" cy="18" r="2" />
                 </svg>
               </span>
-              BusFlow
+              <span>
+                Bus<span style={{ color: '#0064d2' }}>Flow</span>
+              </span>
             </a>
+
             <nav className="bf-nav-links">
-              <a href="#tuyen-duong" className="bf-nav-link">Tuyến phổ biến</a>
-              <a href="#dich-vu" className="bf-nav-link">Tiện ích</a>
+              <a href="#tuyen-pho-bien" className="bf-nav-link">Tuyến phổ biến</a>
+              <a href="#uu-dai" className="bf-nav-link">Ưu đãi</a>
               <a href="/app/my-tickets" className="bf-nav-link">Tra cứu vé</a>
-              <a href="/app/" className="bf-btn-primary">Đặt vé ngay</a>
+              <a href="/app/register" className="bf-btn-outline">Đăng ký</a>
+              <a href="/app/" className="bf-btn-cta">Đặt vé ngay</a>
             </nav>
           </header>
         </div>
       </div>
 
-      <section className="bf-hero">
-        <div className="bf-container">
-          <div className="bf-hero-grid">
-            <div>
-              <h1 className="bf-hero-title">
-                Đặt vé xe khách liên tỉnh <span>dễ dàng, đúng ghế, đúng giờ</span>
-              </h1>
-              <p className="bf-hero-sub">
-                Chủ động chọn vị trí giường nằm và ghế Limousine ngay trên sơ đồ trực quan, thanh toán nhanh gọn và nhận vé điện tử QR trong tích tắc.
-              </p>
-              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-                <a href="/app/" className="bf-btn-primary" style={{ padding: '13px 26px', fontSize: 15 }}>
-                  Tìm chuyến xe ngay
-                </a>
-                <a href="/app/my-tickets" className="bf-btn-secondary" style={{ padding: '13px 22px', fontSize: 15 }}>
-                  Tra cứu vé của tôi
-                </a>
-              </div>
+      {/* FULL-BLEED SCENIC HERO BANNER */}
+      <section
+        className="bf-hero-banner"
+        style={{ backgroundImage: 'url(/images/route-vinh.jpg)' }}
+      >
+        <div className="bf-hero-overlay" />
+        <div className="bf-container" style={{ width: '100%' }}>
+          <div className="bf-hero-content">
+            <div className="bf-hero-eyebrow">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              </svg>
+              Cam kết giữ đúng số ghế · Giá vé niêm yết minh bạch
             </div>
-
-            <div className="bf-schedule-card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, paddingBottom: 12, borderBottom: '1px solid #f1f5f9' }}>
-                <span style={{ fontSize: 14, fontWeight: 700, color: '#0f172a' }}>Chuyến khởi hành hằng ngày</span>
-                <span style={{ fontSize: 12, fontWeight: 600, color: '#0d9488', background: '#f0fdfa', padding: '4px 10px', borderRadius: 999 }}>
-                  Đang mở bán
-                </span>
-              </div>
-
-              <div>
-                {(routes.length > 0 ? routes.slice(0, 4) : [
-                  { maTuyen: 'd1', maTuyenCode: 'HN-HP', benDi: 'Hà Nội', benDen: 'Hải Phòng' },
-                  { maTuyen: 'd2', maTuyenCode: 'HN-SAPA', benDi: 'Hà Nội', benDen: 'Sa Pa' },
-                  { maTuyen: 'd3', maTuyenCode: 'HN-VINH', benDi: 'Hà Nội', benDen: 'Vinh' },
-                ]).map((r) => {
-                  const stops = r.tuyenTrams ?? [];
-                  const first = stops[0]?.tram?.tenTram || r.benDi || 'Điểm đi';
-                  const last = stops[stops.length - 1]?.tram?.tenTram || r.benDen || 'Điểm đến';
-                  const fromId = stops[0]?.tram?.maTram;
-                  const toId = stops[stops.length - 1]?.tram?.maTram;
-                  const href = fromId && toId
-                    ? `/app/?fromStopId=${encodeURIComponent(fromId)}&toStopId=${encodeURIComponent(toId)}`
-                    : '/app/';
-                  return (
-                    <a key={r.maTuyen} href={href} className="bf-route-row">
-                      <div>
-                        <div style={{ fontSize: 12, fontWeight: 700, color: '#0284c7', marginBottom: 3 }}>
-                          {r.maTuyenCode}
-                        </div>
-                        <div style={{ fontSize: 14, fontWeight: 600, color: '#1e293b' }}>
-                          {first} → {last}
-                        </div>
-                      </div>
-                      <span style={{ fontSize: 13, color: '#0284c7', fontWeight: 600, whiteSpace: 'nowrap' }}>
-                        Chọn ghế →
-                      </span>
-                    </a>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          <div className="bf-trust-row">
-            <div className="bf-trust-item">
-              <div style={{ fontSize: 18, fontWeight: 700, color: '#0284c7' }}>Chuẩn số ghế</div>
-              <div style={{ fontSize: 13, color: '#64748b', marginTop: 4 }}>Giữ chỗ an toàn trong 10 phút</div>
-            </div>
-            <div className="bf-trust-item">
-              <div style={{ fontSize: 18, fontWeight: 700, color: '#0d9488' }}>Xe đời mới</div>
-              <div style={{ fontSize: 13, color: '#64748b', marginTop: 4 }}>Limousine và giường nằm êm ái</div>
-            </div>
-            <div className="bf-trust-item">
-              <div style={{ fontSize: 18, fontWeight: 700, color: '#0284c7' }}>Vé điện tử QR</div>
-              <div style={{ fontSize: 13, color: '#64748b', marginTop: 4 }}>Xuất vé ngay, lên xe nhanh gọn</div>
-            </div>
-            <div className="bf-trust-item">
-              <div style={{ fontSize: 18, fontWeight: 700, color: '#0d9488' }}>1900 6067</div>
-              <div style={{ fontSize: 13, color: '#64748b', marginTop: 4 }}>Hỗ trợ hành khách mỗi ngày</div>
+            <h1 className="bf-hero-title">
+              Đặt vé xe khách liên tỉnh nhanh chóng, an tâm trên mọi cung đường
+            </h1>
+            <p className="bf-hero-sub">
+              Chủ động chọn giường nằm hoặc ghế Limousine trên sơ đồ 2 tầng trực quan, thanh toán an toàn và nhận vé điện tử QR tức thì.
+            </p>
+            <div className="bf-hero-perks">
+              <span className="bf-hero-perk">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" strokeWidth="2.5">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+                Giữ chỗ an toàn 10 phút
+              </span>
+              <span className="bf-hero-perk">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" strokeWidth="2.5">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+                Xe đời mới Wi-Fi &amp; sạc USB
+              </span>
+              <span className="bf-hero-perk">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" strokeWidth="2.5">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+                Đổi / hủy vé trực tuyến
+              </span>
             </div>
           </div>
         </div>
       </section>
 
-      <section id="tuyen-duong" className="bf-section">
+      {/* FLOATING OVERLAPPING BOOKING WIDGET (Vexere / FUTA style) */}
+      <div className="bf-search-float">
+        <div className="bf-container">
+          <div className="bf-search-card">
+            <div className="bf-search-tabs">
+              <span className="bf-search-tab-active">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                  <path d="M8 6v6" />
+                  <path d="M15 6v6" />
+                  <path d="M2 12h19.6" />
+                  <path d="M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3" />
+                  <circle cx="7" cy="18" r="2" />
+                  <circle cx="16" cy="18" r="2" />
+                </svg>
+                Xe khách liên tỉnh · Một chiều
+              </span>
+              <span style={{ fontSize: 12.5, color: '#64748b', fontWeight: 500 }}>
+                Tổng đài hỗ trợ đặt vé: <strong style={{ color: '#0064d2' }}>1900 6067</strong>
+              </span>
+            </div>
+
+            <form action="/app/" method="GET" className="bf-search-bar">
+              <input type="hidden" name="autoSearch" value="1" />
+
+              <div className="bf-search-cell">
+                <label className="bf-search-label" htmlFor="landing-from">
+                  <span style={{ width: 9, height: 9, borderRadius: '50%', border: '2.5px solid #0064d2', display: 'inline-block' }} />
+                  Nơi xuất phát
+                </label>
+                <select id="landing-from" name="fromStopId" defaultValue={defaultFrom} className="bf-search-input">
+                  {allStops.length > 0 ? (
+                    allStops.map((s) => (
+                      <option key={s.maTram} value={s.maTram}>
+                        {s.tenTram}{s.tinhThanh ? ` (${s.tinhThanh})` : ''}
+                      </option>
+                    ))
+                  ) : (
+                    <option value="">Chọn điểm đi</option>
+                  )}
+                </select>
+              </div>
+
+              <div className="bf-search-cell">
+                <label className="bf-search-label" htmlFor="landing-to">
+                  <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#f97316', display: 'inline-block' }} />
+                  Nơi đến
+                </label>
+                <select id="landing-to" name="toStopId" defaultValue={defaultTo} className="bf-search-input">
+                  {allStops.length > 0 ? (
+                    allStops.map((s) => (
+                      <option key={s.maTram} value={s.maTram}>
+                        {s.tenTram}{s.tinhThanh ? ` (${s.tinhThanh})` : ''}
+                      </option>
+                    ))
+                  ) : (
+                    <option value="">Chọn điểm đến</option>
+                  )}
+                </select>
+              </div>
+
+              <div className="bf-search-cell" style={{ borderRight: 'none' }}>
+                <label className="bf-search-label" htmlFor="landing-date">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#0064d2" strokeWidth="2.2">
+                    <rect x="3" y="4" width="18" height="18" rx="2" />
+                    <line x1="16" y1="2" x2="16" y2="6" />
+                    <line x1="8" y1="2" x2="8" y2="6" />
+                    <line x1="3" y1="10" x2="21" y2="10" />
+                  </svg>
+                  Ngày đi
+                </label>
+                <input id="landing-date" type="date" name="date" defaultValue={tomorrow} className="bf-search-input" />
+              </div>
+
+              <button type="submit" className="bf-search-submit">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+                Tìm chuyến
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      {/* POPULAR ROUTES WITH REAL DESTINATION PHOTOGRAPHY */}
+      <section id="tuyen-pho-bien" className="bf-section">
         <div className="bf-container">
           <div className="bf-section-head">
             <div>
               <h2 className="bf-section-title">Tuyến đường phổ biến</h2>
-              <p style={{ fontSize: 14, color: '#64748b', margin: '6px 0 0' }}>
-                Chọn nhanh tuyến hành trình quen thuộc với nhiều khung giờ khởi hành linh hoạt.
+              <p className="bf-section-sub">
+                Được hành khách đặt nhiều nhất mỗi ngày với tần suất chuyến dày và xe đời mới.
               </p>
             </div>
-            <a href="/app/" style={{ color: '#0284c7', fontWeight: 600, fontSize: 14, textDecoration: 'none' }}>
+            <a href="/app/" style={{ color: '#0064d2', fontWeight: 700, fontSize: 14, textDecoration: 'none' }}>
               Xem tất cả chuyến →
             </a>
           </div>
 
-          {routes.length === 0 ? (
-            <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 16, padding: 36, textAlign: 'center', color: '#64748b' }}>
-              Vui lòng vào trang tìm chuyến để xem lịch trình mở bán mới nhất.
-            </div>
-          ) : (
-            <div className="bf-routes-grid">
-              {routes.map((r) => {
-                const stops = r.tuyenTrams ?? [];
-                const first = stops[0]?.tram?.tenTram || r.benDi || 'Bến đi';
-                const last = stops[stops.length - 1]?.tram?.tenTram || r.benDen || 'Bến đến';
-                const fromId = stops[0]?.tram?.maTram;
-                const toId = stops[stops.length - 1]?.tram?.maTram;
-                const href = fromId && toId
-                  ? `/app/?fromStopId=${encodeURIComponent(fromId)}&toStopId=${encodeURIComponent(toId)}`
+          <div className="bf-routes-grid">
+            {displayRoutes.map((r, idx) => {
+              const stops = r.tuyenTrams ?? [];
+              const first = stops[0]?.tram?.tenTram || r.benDi || 'Bến đi';
+              const last = stops[stops.length - 1]?.tram?.tenTram || r.benDen || 'Bến đến';
+              const fromId = stops[0]?.tram?.maTram;
+              const toId = stops[stops.length - 1]?.tram?.maTram;
+              const href =
+                fromId && toId
+                  ? `/app/?fromStopId=${encodeURIComponent(fromId)}&toStopId=${encodeURIComponent(toId)}&date=${tomorrow}&autoSearch=1`
                   : '/app/';
-                return (
-                  <div key={r.maTuyen} className="bf-route-card">
-                    <div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                        <span style={{ fontSize: 12, fontWeight: 700, color: '#0369a1', background: '#e0f2fe', padding: '4px 10px', borderRadius: 999 }}>
-                          {r.maTuyenCode}
-                        </span>
-                        <span style={{ fontSize: 12, color: '#64748b' }}>
-                          {stops.length > 0 ? `${stops.length} điểm đón trả` : 'Chạy hằng ngày'}
-                        </span>
+              const fallbackImgs = ['/images/route-haiphong.jpg', '/images/route-sapa.jpg', '/images/route-vinh.jpg'];
+              const meta = ROUTE_IMAGES[r.maTuyenCode];
+              const imgSrc = meta?.src || fallbackImgs[idx % fallbackImgs.length];
+              const startPrice = getRouteStartPrice(r);
+              const duration = formatRouteDuration(r);
+
+              return (
+                <a key={r.maTuyen} href={href} className="bf-route-card">
+                  <div className="bf-route-thumb">
+                    <img src={imgSrc} alt={`${r.benDi || first} đi ${r.benDen || last}`} />
+                    <div className="bf-route-thumb-grad" />
+                    <span
+                      style={{
+                        position: 'absolute',
+                        top: 12,
+                        left: 12,
+                        background: 'rgba(255,255,255,0.92)',
+                        color: '#0064d2',
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        padding: '4px 10px',
+                        borderRadius: 999,
+                      }}
+                    >
+                      {r.maTuyenCode}
+                    </span>
+                    <div
+                      style={{
+                        position: 'absolute',
+                        bottom: 12,
+                        left: 14,
+                        right: 14,
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'flex-end',
+                        color: '#ffffff',
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontSize: 11.5, opacity: 0.88 }}>Tuyến xe chất lượng cao</div>
+                        <div style={{ fontSize: 18, fontWeight: 800, letterSpacing: '-0.01em' }}>
+                          {r.benDi || first} → {r.benDen || last}
+                        </div>
                       </div>
-                      <div style={{ fontSize: 17, fontWeight: 700, color: '#0f172a', marginBottom: 10 }}>
-                        {first} → {last}
-                      </div>
-                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 12, color: '#64748b' }}>
-                        <span style={{ background: '#f8fafc', border: '1px solid #e2e8f0', padding: '3px 10px', borderRadius: 8 }}>Wi-Fi</span>
-                        <span style={{ background: '#f8fafc', border: '1px solid #e2e8f0', padding: '3px 10px', borderRadius: 8 }}>Sạc USB</span>
-                        <span style={{ background: '#f8fafc', border: '1px solid #e2e8f0', padding: '3px 10px', borderRadius: 8 }}>Điều hòa</span>
-                      </div>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 14, borderTop: '1px solid #f1f5f9' }}>
-                      <span style={{ fontSize: 13, color: '#059669', fontWeight: 600 }}>Đang mở bán</span>
-                      <a href={href} style={{ color: '#0284c7', fontWeight: 600, fontSize: 14, textDecoration: 'none' }}>
-                        Đặt vé →
-                      </a>
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          )}
+
+                  <div className="bf-route-body">
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <div style={{ fontSize: 13, color: '#475569', fontWeight: 500 }}>
+                        {first} → {last}
+                      </div>
+                      <div style={{ display: 'flex', gap: 12, fontSize: 12.5, color: '#64748b' }}>
+                        <span>{r.cuLy ? `${r.cuLy} km` : 'Cao tốc'}</span>
+                        <span>·</span>
+                        <span>Thời gian: {duration}</span>
+                      </div>
+                    </div>
+
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        paddingTop: 12,
+                        borderTop: '1px solid #f1f5f9',
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontSize: 11.5, color: '#64748b' }}>Giá vé chỉ từ</div>
+                        <div style={{ fontSize: 19, fontWeight: 800, color: '#ea580c' }}>
+                          {startPrice.toLocaleString('vi-VN')} <span style={{ fontSize: 13 }}>đ</span>
+                        </div>
+                      </div>
+                      <span
+                        style={{
+                          padding: '8px 14px',
+                          borderRadius: 10,
+                          background: '#eff6ff',
+                          color: '#0064d2',
+                          fontSize: 13,
+                          fontWeight: 700,
+                        }}
+                      >
+                        Đặt ngay →
+                      </span>
+                    </div>
+                  </div>
+                </a>
+              );
+            })}
+          </div>
         </div>
       </section>
 
-      <section id="dich-vu" className="bf-section" style={{ paddingTop: 0 }}>
+      {/* PROMOS & BENEFITS */}
+      <section id="uu-dai" className="bf-section">
         <div className="bf-container">
           <div className="bf-section-head">
             <div>
-              <h2 className="bf-section-title">Trải nghiệm thoải mái trên mọi hành trình</h2>
+              <h2 className="bf-section-title">Ưu đãi &amp; Quyền lợi hành khách</h2>
+              <p className="bf-section-sub">Tối ưu chi phí cho mỗi chuyến đi khi đặt vé trực tuyến tại BusFlow.</p>
             </div>
           </div>
 
-          <div className="bf-pillars-grid">
-            <div className="bf-pillar-card">
-              <div style={{ width: 38, height: 38, borderRadius: 10, background: '#e0f2fe', color: '#0284c7', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, marginBottom: 16 }}>
-                01
-              </div>
-              <h3 style={{ fontSize: 17, fontWeight: 700, margin: '0 0 8px', color: '#0f172a' }}>Chọn ghế 2 tầng trực quan</h3>
-              <p style={{ fontSize: 14, color: '#64748b', lineHeight: 1.65, margin: 0 }}>
-                Xem rõ sơ đồ tầng trên, tầng dưới và chọn chính xác vị trí ngồi hoặc giường nằm theo từng chặng.
+          <div className="bf-promo-grid">
+            <div className="bf-promo-card" style={{ background: 'linear-gradient(135deg, #eff6ff, #dbeafe)', borderColor: '#bfdbfe' }}>
+              <span style={{ fontSize: 11.5, fontWeight: 700, color: '#0064d2', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                Thành viên BusFlow
+              </span>
+              <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#0f172a' }}>
+                Tích điểm đổi vé tới 50%
+              </h3>
+              <p style={{ margin: 0, fontSize: 13.5, color: '#334155', lineHeight: 1.6 }}>
+                Mỗi 100.000đ chi tiêu nhận ngay 1 điểm thưởng và quy đổi trực tiếp khi thanh toán đơn tiếp theo.
               </p>
+              <a href="/app/register" style={{ marginTop: 'auto', paddingTop: 6, color: '#0064d2', fontWeight: 700, fontSize: 13.5, textDecoration: 'none' }}>
+                Đăng ký thành viên →
+              </a>
             </div>
-            <div className="bf-pillar-card">
-              <div style={{ width: 38, height: 38, borderRadius: 10, background: '#f0fdfa', color: '#0d9488', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, marginBottom: 16 }}>
-                02
-              </div>
-              <h3 style={{ fontSize: 17, fontWeight: 700, margin: '0 0 8px', color: '#0f172a' }}>Đổi chuyến &amp; hoàn vé dễ dàng</h3>
-              <p style={{ fontSize: 14, color: '#64748b', lineHeight: 1.65, margin: 0 }}>
-                Thao tác đổi giờ chạy, đổi ghế hoặc hủy vé trực tuyến minh bạch mà không cần ra quầy chờ đợi.
+
+            <div className="bf-promo-card" style={{ background: 'linear-gradient(135deg, #fff7ed, #ffedd5)', borderColor: '#fed7aa' }}>
+              <span style={{ fontSize: 11.5, fontWeight: 700, color: '#c2410c', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                Đặt vé trực tuyến
+              </span>
+              <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#0f172a' }}>
+                Chủ động chọn giường &amp; ghế
+              </h3>
+              <p style={{ margin: 0, fontSize: 13.5, color: '#334155', lineHeight: 1.6 }}>
+                Sơ đồ tầng trên, tầng dưới cập nhật theo thời gian thực. Giữ chỗ chắc chắn 10 phút trong lúc thanh toán.
               </p>
+              <a href="/app/" style={{ marginTop: 'auto', paddingTop: 6, color: '#c2410c', fontWeight: 700, fontSize: 13.5, textDecoration: 'none' }}>
+                Chọn ghế ngay →
+              </a>
             </div>
-            <div className="bf-pillar-card">
-              <div style={{ width: 38, height: 38, borderRadius: 10, background: '#e0f2fe', color: '#0284c7', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, marginBottom: 16 }}>
-                03
-              </div>
-              <h3 style={{ fontSize: 17, fontWeight: 700, margin: '0 0 8px', color: '#0f172a' }}>Chuyến đi an toàn, đúng giờ</h3>
-              <p style={{ fontSize: 14, color: '#64748b', lineHeight: 1.65, margin: 0 }}>
-                Phương tiện được kiểm định kỹ lưỡng và đội ngũ tài xế chuyên nghiệp phục vụ tận tâm suốt chặng đường.
+
+            <div className="bf-promo-card" style={{ background: 'linear-gradient(135deg, #f0fdfa, #ccfbf1)', borderColor: '#99f6e4' }}>
+              <span style={{ fontSize: 11.5, fontWeight: 700, color: '#0f766e', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                An tâm khởi hành
+              </span>
+              <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#0f172a' }}>
+                Đổi chuyến &amp; hoàn vé minh bạch
+              </h3>
+              <p style={{ margin: 0, fontSize: 13.5, color: '#334155', lineHeight: 1.6 }}>
+                Dễ dàng thay đổi lịch trình hoặc gửi yêu cầu hủy vé trực tuyến với biểu phí rõ ràng theo từng khung giờ.
               </p>
+              <a href="/app/cancel-reschedule" style={{ marginTop: 'auto', paddingTop: 6, color: '#0f766e', fontWeight: 700, fontSize: 13.5, textDecoration: 'none' }}>
+                Xem chính sách đổi/hủy →
+              </a>
             </div>
           </div>
         </div>
       </section>
 
+      {/* TRUST METRICS */}
+      <section className="bf-section">
+        <div className="bf-container">
+          <div className="bf-trust-grid">
+            {[
+              { title: '100% đúng ghế', desc: 'Vé điện tử gắn số ghế cố định, không nhồi nhét dọc đường.' },
+              { title: 'Xe đời mới', desc: 'Limousine và giường nằm kiểm định định kỳ, khoang sạch êm.' },
+              { title: 'Quét QR lên xe', desc: 'Không cần in vé giấy, đối chiếu nhanh chỉ trong 3 giây.' },
+              { title: 'Hỗ trợ 1900 6067', desc: 'Đội ngũ CSKH luôn sẵn sàng hỗ trợ hành khách mỗi ngày.' },
+            ].map((item) => (
+              <div key={item.title} className="bf-trust-card">
+                <div style={{ fontSize: 17, fontWeight: 800, color: '#0064d2', marginBottom: 6 }}>
+                  {item.title}
+                </div>
+                <div style={{ fontSize: 13.5, color: '#64748b', lineHeight: 1.6 }}>
+                  {item.desc}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* FOOTER */}
       <footer className="bf-footer">
         <div className="bf-container" style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 20, alignItems: 'center' }}>
           <div>
-            <div style={{ color: '#0f172a', fontSize: 18, fontWeight: 700, marginBottom: 4 }}>BusFlow</div>
-            <div style={{ fontSize: 13 }}>Hệ thống đặt vé và vận hành xe khách liên tỉnh.</div>
+            <div style={{ color: '#0f172a', fontSize: 19, fontWeight: 800, marginBottom: 4 }}>
+              Bus<span style={{ color: '#0064d2' }}>Flow</span>
+            </div>
+            <div style={{ fontSize: 13.5 }}>Nền tảng đặt vé xe khách liên tỉnh trực tuyến.</div>
           </div>
-          <div style={{ display: 'flex', gap: 22, fontSize: 13, fontWeight: 500 }}>
-            <a href="/app/" style={{ color: '#475569', textDecoration: 'none' }}>Đặt vé trực tuyến</a>
+          <div style={{ display: 'flex', gap: 24, fontSize: 13.5, fontWeight: 600, flexWrap: 'wrap' }}>
+            <a href="/app/" style={{ color: '#475569', textDecoration: 'none' }}>Tìm chuyến xe</a>
             <a href="/app/my-tickets" style={{ color: '#475569', textDecoration: 'none' }}>Tra cứu vé</a>
-            <span style={{ color: '#0284c7', fontWeight: 600 }}>Tổng đài: 1900 6067</span>
+            <a href="/app/register" style={{ color: '#475569', textDecoration: 'none' }}>Đăng ký thành viên</a>
+            <span style={{ color: '#0064d2' }}>Tổng đài: 1900 6067</span>
           </div>
         </div>
       </footer>
