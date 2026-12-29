@@ -25,6 +25,9 @@ import { PrismaService } from '../../config/db';
 import { RabbitMqService } from '../../config/rabbitmq';
 import { calculateSeatFare } from '../../lib/pricing';
 import { signTicketQr } from '../../lib/qr';
+import { expireStaleHoldsInTx } from '../../queues/hold-expiry.cron';
+import { SeatEventsGateway } from '../../realtime/seat-events.gateway';
+import { activeSeatDetailWhere } from '../booking/booking.service';
 import { SeatLockService } from '../booking/seat-lock.service';
 import { MockSandboxPaymentAdapter } from '../payments/mock-sandbox.adapter';
 import { AuditService } from '../rbac/audit.service';
@@ -42,6 +45,7 @@ export class AfterSalesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly seatLock: SeatLockService,
+    private readonly seatEvents: SeatEventsGateway,
     private readonly paymentAdapter: MockSandboxPaymentAdapter,
     private readonly rabbitMq: RabbitMqService,
     private readonly audit: AuditService,
@@ -191,6 +195,14 @@ export class AfterSalesService {
       return { yeuCau, hoanTien };
     });
 
+    this.seatEvents.emitSeatUpdated({
+      maChuyen: ve.chiTiet.maChuyen,
+      maGheList: [ve.chiTiet.maGhe],
+      status: 'RELEASED',
+      thuTuLen: ve.chiTiet.thuTuLen,
+      thuTuXuong: ve.chiTiet.thuTuXuong,
+    });
+
     let finalHoanTien = txRes.hoanTien;
     if (finalHoanTien && paidPayment) {
       const gw = await this.paymentAdapter.requestRefund({
@@ -312,13 +324,31 @@ export class AfterSalesService {
       if (netDiff > 0) {
         const now = new Date();
         const result = await this.prisma.$transaction(async (tx) => {
+          await expireStaleHoldsInTx(tx, now, dto.maChuyenMoi);
+
+          await tx.$executeRaw`SELECT ma_ve FROM ve_xe WHERE ma_ve = ${ve.maVe}::uuid FOR UPDATE`;
+          const freshVe = await tx.veXe.findUniqueOrThrow({ where: { maVe: ve.maVe } });
+          if (freshVe.trangThai !== TrangThaiVeXe.HIEU_LUC) {
+            throw new ConflictException('Vé không còn hiệu lực để đổi');
+          }
+
+          const existingPending = await tx.yeuCauDoiHuy.findFirst({
+            where: {
+              maVe: ve.maVe,
+              trangThai: TrangThaiYeuCauDoiHuy.CHO_THANH_TOAN_BU,
+            },
+          });
+          if (existingPending) {
+            throw new ConflictException('Vé này đang có yêu cầu đổi chuyến chờ thanh toán bù');
+          }
+
           const conflict = await tx.chiTietDatVe.findFirst({
             where: {
               maChuyen: dto.maChuyenMoi,
               maGhe: dto.maGheMoi,
               thuTuLen: { lt: toStop.thuTuDung },
               thuTuXuong: { gt: fromStop.thuTuDung },
-              trangThai: { notIn: [TrangThaiChiTietDatVe.DA_HUY, TrangThaiChiTietDatVe.HET_HAN] },
+              ...activeSeatDetailWhere(now),
             },
           });
           if (conflict) {
@@ -357,11 +387,20 @@ export class AfterSalesService {
               maGheMoi: dto.maGheMoi,
               maTramLenMoi: dto.maTramLenMoi,
               maTramXuongMoi: dto.maTramXuongMoi,
+              maDatVeBu: topUpDatVe.maDatVe,
               lyDo: dto.lyDo,
               trangThai: TrangThaiYeuCauDoiHuy.CHO_THANH_TOAN_BU,
             },
           });
           return { yeuCau, topUpDatVe };
+        });
+
+        this.seatEvents.emitSeatUpdated({
+          maChuyen: dto.maChuyenMoi,
+          maGheList: [dto.maGheMoi],
+          status: 'HELD',
+          thuTuLen: fromStop.thuTuDung,
+          thuTuXuong: toStop.thuTuDung,
         });
 
         const checkout = await this.paymentAdapter.createCheckout({
@@ -377,7 +416,10 @@ export class AfterSalesService {
       }
 
       // Zero or negative diff -> atomic swap in 1 transaction
+      const now = new Date();
       const swapRes = await this.prisma.$transaction(async (tx) => {
+        await expireStaleHoldsInTx(tx, now, dto.maChuyenMoi);
+
         await tx.$executeRaw`SELECT ma_ve FROM ve_xe WHERE ma_ve = ${ve.maVe}::uuid FOR UPDATE`;
         const freshVe = await tx.veXe.findUniqueOrThrow({ where: { maVe: ve.maVe } });
         if (freshVe.trangThai !== TrangThaiVeXe.HIEU_LUC) {
@@ -390,7 +432,7 @@ export class AfterSalesService {
             maGhe: dto.maGheMoi,
             thuTuLen: { lt: toStop.thuTuDung },
             thuTuXuong: { gt: fromStop.thuTuDung },
-            trangThai: { notIn: [TrangThaiChiTietDatVe.DA_HUY, TrangThaiChiTietDatVe.HET_HAN] },
+            ...activeSeatDetailWhere(now),
           },
         });
         if (conflict) {
@@ -479,6 +521,21 @@ export class AfterSalesService {
         })
         .catch(() => undefined);
 
+      this.seatEvents.emitSeatUpdated({
+        maChuyen: ve.chiTiet.maChuyen,
+        maGheList: [ve.chiTiet.maGhe],
+        status: 'RELEASED',
+        thuTuLen: ve.chiTiet.thuTuLen,
+        thuTuXuong: ve.chiTiet.thuTuXuong,
+      });
+      this.seatEvents.emitSeatUpdated({
+        maChuyen: dto.maChuyenMoi,
+        maGheList: [dto.maGheMoi],
+        status: 'SOLD',
+        thuTuLen: fromStop.thuTuDung,
+        thuTuXuong: toStop.thuTuDung,
+      });
+
       let finalHoanTien = swapRes.hoanTien;
       if (finalHoanTien && swapRes.paidPayment) {
         const gw = await this.paymentAdapter.requestRefund({
@@ -507,6 +564,21 @@ export class AfterSalesService {
           token: lockToken,
         })
         .catch(() => undefined);
+
+      this.seatEvents.emitSeatUpdated({
+        maChuyen: ve.chiTiet.maChuyen,
+        maGheList: [ve.chiTiet.maGhe],
+        status: 'RELEASED',
+        thuTuLen: ve.chiTiet.thuTuLen,
+        thuTuXuong: ve.chiTiet.thuTuXuong,
+      });
+      this.seatEvents.emitSeatUpdated({
+        maChuyen: dto.maChuyenMoi,
+        maGheList: [dto.maGheMoi],
+        status: 'SOLD',
+        thuTuLen: fromStop.thuTuDung,
+        thuTuXuong: toStop.thuTuDung,
+      });
       if ((err as { code?: string })?.code === '23P01') {
         throw new ConflictException({ code: 'SEAT_UNAVAILABLE', message: 'Ghế mới đã có người đặt' });
       }
