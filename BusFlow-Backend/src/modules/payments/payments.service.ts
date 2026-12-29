@@ -1,6 +1,8 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
   UnauthorizedException,
@@ -18,13 +20,17 @@ import {
 import { randomBytes, randomUUID } from 'crypto';
 import { z } from 'zod';
 import { PrismaService } from '../../config/db';
+import { loadEnv } from '../../config/env';
 import { RabbitMqService } from '../../config/rabbitmq';
 import { signTicketQr } from '../../lib/qr';
 import { busflowPaymentWebhooksTotal } from '../../observability/metrics';
 import { SeatEventsGateway } from '../../realtime/seat-events.gateway';
 import { SeatLockService } from '../booking/seat-lock.service';
 import { TicketPdfService } from '../tickets/ticket-pdf.service';
-import { MockSandboxPaymentAdapter } from './mock-sandbox.adapter';
+import {
+  PAYMENT_GATEWAY_ADAPTER,
+  PaymentGatewayAdapter,
+} from './payment-gateway.adapter';
 import { CreateCheckoutDto } from './payments.dto';
 
 const webhookPayloadSchema = z.object({
@@ -38,7 +44,7 @@ const webhookPayloadSchema = z.object({
 export class PaymentsService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly adapter: MockSandboxPaymentAdapter,
+    @Inject(PAYMENT_GATEWAY_ADAPTER) private readonly adapter: PaymentGatewayAdapter,
     private readonly seatLock: SeatLockService,
     private readonly seatEvents: SeatEventsGateway,
     private readonly ticketPdf: TicketPdfService,
@@ -88,7 +94,12 @@ export class PaymentsService {
   }
 
   async handleWebhook(provider: string, rawPayload: Record<string, unknown>, signature: string) {
-    if (provider.toUpperCase() !== 'SANDBOX') {
+    const normalizedProvider = provider.toUpperCase();
+    const env = loadEnv();
+    if (env.NODE_ENV === 'production' && env.PAYMENT_MODE === 'live' && normalizedProvider === 'SANDBOX') {
+      throw new ForbiddenException('SANDBOX webhook is disabled when PAYMENT_MODE=live in production');
+    }
+    if (normalizedProvider !== this.adapter.providerName) {
       throw new BadRequestException(`Unsupported payment provider: ${provider}`);
     }
     if (!rawPayload || typeof rawPayload !== 'object' || Array.isArray(rawPayload)) {

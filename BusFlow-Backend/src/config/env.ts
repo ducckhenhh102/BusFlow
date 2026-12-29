@@ -1,5 +1,12 @@
 import { z } from 'zod';
 
+const KNOWN_DEFAULT_WEBHOOK_SECRETS = new Set([
+  'busflow-sandbox-webhook-secret-2026',
+  'CHANGE_ME_RANDOM_WEBHOOK_SECRET_AT_LEAST_32_CHARS',
+  'changeme',
+  'secret',
+]);
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
@@ -20,7 +27,12 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(16),
   JWT_REFRESH_SECRET: z.string().min(16),
   QR_HMAC_SECRET: z.string().min(16),
+  PAYMENT_MODE: z.enum(['sandbox', 'live']).default('sandbox'),
+  PAYMENT_PROVIDER: z.enum(['SANDBOX', 'VNPAY', 'MOMO', 'PAYOS']).default('SANDBOX'),
   PAYMENT_WEBHOOK_SECRET: z.string().min(16),
+  PAYMENT_MERCHANT_ID: z.string().optional().default(''),
+  PAYMENT_API_KEY: z.string().optional().default(''),
+  PAYMENT_API_URL: z.string().optional().default(''),
 });
 
 export type AppEnv = z.infer<typeof envSchema> & {
@@ -28,6 +40,35 @@ export type AppEnv = z.infer<typeof envSchema> & {
 };
 
 let cachedEnv: AppEnv | null = null;
+
+export function resetEnvCache() {
+  cachedEnv = null;
+}
+
+export function validatePaymentProductionSafeguards(env: AppEnv): void {
+  if (env.NODE_ENV !== 'production') return;
+
+  if (env.PAYMENT_MODE === 'live') {
+    if (env.PAYMENT_PROVIDER === 'SANDBOX') {
+      throw new Error(
+        'LIVE PAYMENT SAFEGUARD: MockSandboxPaymentAdapter (PAYMENT_PROVIDER=SANDBOX) is forbidden when NODE_ENV=production and PAYMENT_MODE=live',
+      );
+    }
+    if (
+      KNOWN_DEFAULT_WEBHOOK_SECRETS.has(env.PAYMENT_WEBHOOK_SECRET) ||
+      env.PAYMENT_WEBHOOK_SECRET.length < 32
+    ) {
+      throw new Error(
+        'LIVE PAYMENT SAFEGUARD: PAYMENT_WEBHOOK_SECRET must be a strong non-default secret (>= 32 chars) in production live mode',
+      );
+    }
+    if (!env.PAYMENT_MERCHANT_ID.trim() || !env.PAYMENT_API_KEY.trim() || !env.PAYMENT_API_URL.trim()) {
+      throw new Error(
+        'LIVE PAYMENT SAFEGUARD: PAYMENT_MERCHANT_ID, PAYMENT_API_KEY, and PAYMENT_API_URL are required in production live mode',
+      );
+    }
+  }
+}
 
 export function loadEnv(): AppEnv {
   if (cachedEnv) return cachedEnv;
@@ -38,9 +79,11 @@ export function loadEnv(): AppEnv {
       .join('; ');
     throw new Error(`Invalid environment configuration: ${details}`);
   }
-  cachedEnv = {
+  const resolved: AppEnv = {
     ...parsed.data,
     DATABASE_READ_URL: parsed.data.DATABASE_READ_URL || parsed.data.DATABASE_URL,
   };
+  validatePaymentProductionSafeguards(resolved);
+  cachedEnv = resolved;
   return cachedEnv;
 }
