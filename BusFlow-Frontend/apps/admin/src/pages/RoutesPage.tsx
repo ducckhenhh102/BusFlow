@@ -64,14 +64,14 @@ export default function RoutesPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-bold text-slate-900">Tuyến đường & Trạm dừng</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-bold text-slate-900">Tuyến đường &amp; Trạm dừng</h2>
         <div className="flex gap-2">
           <Button variant="secondary" onClick={() => setOpenStop(true)}>Thêm trạm</Button>
           <Button onClick={() => setOpenRoute(true)}>Thêm tuyến</Button>
         </div>
       </div>
-      {errorMsg && <div className="p-3 rounded bg-red-50 border border-red-200 text-sm text-red-700">{errorMsg}</div>}
+      {errorMsg && <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-sm text-rose-700">{errorMsg}</div>}
       <DataTable
         rowKey={(r) => r.maTuyen}
         rows={routes}

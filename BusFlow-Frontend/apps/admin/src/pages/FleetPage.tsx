@@ -81,7 +81,7 @@ export default function FleetPage() {
           {
             header: 'Biển số',
             render: (v) => (
-              <button className="text-blue-700 font-medium underline" onClick={() => setSelectedId(v.maXe)}>
+              <button className="text-sky-700 font-semibold hover:underline" onClick={() => setSelectedId(v.maXe)}>
                 {v.bienSo}
               </button>
             ),
@@ -93,14 +93,14 @@ export default function FleetPage() {
       />
 
       {selectedVehicle && (
-        <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-4">
+        <div className="bg-white border border-slate-200/80 shadow-sm rounded-2xl p-5 space-y-4">
           <h3 className="font-semibold text-slate-900">Sơ đồ ghế: {selectedVehicle.bienSo}</h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div>
               <h4 className="text-sm font-semibold text-slate-700 mb-2">Tầng 1</h4>
               <div data-testid="seat-grid-floor-1" className={`grid ${gridColsClass} gap-2`}>
                 {floor1.map((s) => (
-                  <div key={s.maGhe} className="border rounded p-2 text-center text-xs bg-slate-50">
+                  <div key={s.maGhe} className="border border-slate-200 rounded-xl p-2 text-center text-xs font-medium text-slate-700 bg-slate-50">
                     {s.soGhe}
                   </div>
                 ))}
@@ -111,7 +111,7 @@ export default function FleetPage() {
                 <h4 className="text-sm font-semibold text-slate-700 mb-2">Tầng 2</h4>
                 <div data-testid="seat-grid-floor-2" className={`grid ${gridColsClass} gap-2`}>
                   {floor2.map((s) => (
-                    <div key={s.maGhe} className="border rounded p-2 text-center text-xs bg-blue-50">
+                    <div key={s.maGhe} className="border border-sky-200/80 rounded-xl p-2 text-center text-xs font-medium text-sky-800 bg-sky-50/70">
                       {s.soGhe}
                     </div>
                   ))}

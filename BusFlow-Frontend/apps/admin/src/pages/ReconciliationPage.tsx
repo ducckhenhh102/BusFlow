@@ -1,6 +1,7 @@
 import React from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiClient, Button } from '@busflow/ui';
+import { CheckCircle2, CreditCard, RefreshCw } from 'lucide-react';
+import { apiClient, Button, StatusBadge } from '@busflow/ui';
 
 export function ReconciliationPage() {
   const qc = useQueryClient();
@@ -17,36 +18,85 @@ export function ReconciliationPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['payments-reconciliation'] }),
   });
 
+  const doiSoatList = data?.doiSoatBookings ?? [];
+  const refundList = data?.pendingOrFailedRefunds ?? [];
+
   return (
     <div className="space-y-6">
-      <div className="bg-white rounded-xl border p-5 space-y-3">
-        <h2 className="text-lg font-bold text-slate-900">Đối soát thanh toán đến muộn (DOI_SOAT)</h2>
-        <div className="divide-y text-sm">
-          {(data?.doiSoatBookings ?? []).map((b: any) => (
-            <div key={b.maDatVe} className="py-3 flex items-center justify-between">
-              <div>
-                <div className="font-semibold">{b.khachHang?.hoTen} ({b.khachHang?.soDienThoai})</div>
-                <div className="text-xs text-slate-600">
-                  Mã đơn: {b.maDatVe} | Số tiền: {Number(b.tongTien).toLocaleString('vi-VN')} đ
-                </div>
-              </div>
-              <Button onClick={() => refundMutation.mutate(b.maDatVe)} disabled={refundMutation.isPending}>
-                Hoàn tiền đối soát
-              </Button>
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+        <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <span className="w-8 h-8 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">
+              <CreditCard className="w-4 h-4" />
+            </span>
+            <div>
+              <h2 className="text-base font-bold text-slate-900">Đối soát thanh toán đến muộn (DOI_SOAT)</h2>
+              <p className="text-xs text-slate-500">Các giao dịch phát sinh sau khi hết thời gian giữ ghế cần hoàn tiền</p>
             </div>
-          ))}
+          </div>
+          <span className="text-xs font-medium text-slate-500">{doiSoatList.length} đơn</span>
+        </div>
+
+        <div className="divide-y divide-slate-100 text-sm">
+          {doiSoatList.length === 0 ? (
+            <div className="px-6 py-10 text-center text-slate-500 flex flex-col items-center gap-2">
+              <CheckCircle2 className="w-5 h-5 text-emerald-500" />
+              <span>Không có đơn thanh toán đến muộn cần đối soát.</span>
+            </div>
+          ) : (
+            doiSoatList.map((b: any) => (
+              <div key={b.maDatVe} className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-sky-50/30">
+                <div className="min-w-0">
+                  <div className="font-semibold text-slate-900">
+                    {b.khachHang?.hoTen} <span className="text-slate-500 font-normal">({b.khachHang?.soDienThoai})</span>
+                  </div>
+                  <div className="text-xs text-slate-500 mt-0.5 break-all">
+                    Mã đơn: <span className="font-mono text-slate-700">{b.maDatVe}</span> · Số tiền:{' '}
+                    <strong className="text-sky-700">{Number(b.tongTien).toLocaleString('vi-VN')} đ</strong>
+                  </div>
+                </div>
+                <Button className="shrink-0" onClick={() => refundMutation.mutate(b.maDatVe)} disabled={refundMutation.isPending}>
+                  Hoàn tiền đối soát
+                </Button>
+              </div>
+            ))
+          )}
         </div>
       </div>
 
-      <div className="bg-white rounded-xl border p-5 space-y-3">
-        <h3 className="font-semibold text-slate-900">Hoàn tiền lỗi / chờ xử lý</h3>
-        <div className="divide-y text-sm">
-          {(data?.pendingOrFailedRefunds ?? []).map((ht: any) => (
-            <div key={ht.maHoanTien} className="py-2 flex justify-between">
-              <div>{ht.loaiHoan} — {Number(ht.soTien).toLocaleString('vi-VN')} đ</div>
-              <span className="text-xs font-semibold text-red-700">{ht.trangThai}</span>
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+        <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <span className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+              <RefreshCw className="w-4 h-4" />
+            </span>
+            <div>
+              <h3 className="text-base font-bold text-slate-900">Hoàn tiền lỗi / chờ xử lý</h3>
+              <p className="text-xs text-slate-500">Theo dõi các lệnh hoàn tiền đang xử lý hoặc cần kiểm tra lại</p>
             </div>
-          ))}
+          </div>
+          <span className="text-xs font-medium text-slate-500">{refundList.length} giao dịch</span>
+        </div>
+
+        <div className="divide-y divide-slate-100 text-sm">
+          {refundList.length === 0 ? (
+            <div className="px-6 py-10 text-center text-slate-500 flex flex-col items-center gap-2">
+              <CheckCircle2 className="w-5 h-5 text-emerald-500" />
+              <span>Không có lệnh hoàn tiền lỗi hoặc chờ xử lý.</span>
+            </div>
+          ) : (
+            refundList.map((ht: any) => (
+              <div key={ht.maHoanTien} className="px-6 py-3.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="font-medium text-slate-800">
+                  {ht.loaiHoan} — <strong className="text-slate-900">{Number(ht.soTien).toLocaleString('vi-VN')} đ</strong>
+                </div>
+                <StatusBadge
+                  label={ht.trangThai}
+                  tone={ht.trangThai === 'LOI' ? 'danger' : 'warning'}
+                />
+              </div>
+            ))
+          )}
         </div>
       </div>
     </div>

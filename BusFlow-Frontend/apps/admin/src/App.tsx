@@ -163,7 +163,7 @@ function AdminShell() {
   );
 
   return (
-    <div className="min-h-screen bg-[#F6F8FB] flex">
+    <div className="min-h-screen bg-[#F6F8FB] flex overflow-x-hidden">
       {/* DESKTOP LIGHT SIDEBAR */}
       <aside className="hidden md:flex md:w-64 bg-white text-slate-700 flex-col shrink-0 border-r border-slate-200/80 sticky top-0 h-screen">
         <div className="h-16 px-5 flex items-center gap-3 border-b border-slate-100">

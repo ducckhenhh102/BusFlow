@@ -23,26 +23,43 @@ export function SurchargesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="bg-white rounded-xl border p-5 max-w-xl space-y-3">
-        <h2 className="text-lg font-bold text-slate-900">Ghi nhận Phụ thu & Phạt</h2>
-        <input placeholder="Mã chuyến (UUID)" className="w-full border rounded px-3 py-2 text-sm" value={form.maChuyen} onChange={(e) => setForm({ ...form, maChuyen: e.target.value })} />
-        <select className="w-full border rounded px-3 py-2 text-sm" value={form.loai} onChange={(e) => setForm({ ...form, loai: e.target.value as any })}>
-          <option value="PHU_THU_HANH_LY">Phụ thu hành lý</option>
-          <option value="PHAT_VI_PHAM">Phạt vi phạm</option>
-          <option value="PHU_THU_KHAC">Phụ thu khác</option>
-        </select>
-        <input placeholder="Lý do" className="w-full border rounded px-3 py-2 text-sm" value={form.lyDo} onChange={(e) => setForm({ ...form, lyDo: e.target.value })} />
-        <input type="number" min={1000} className="w-full border rounded px-3 py-2 text-sm" value={form.soTien} onChange={(e) => setForm({ ...form, soTien: Number(e.target.value) })} />
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 max-w-xl space-y-4">
+        <div>
+          <h2 className="text-base font-bold text-slate-900">Ghi nhận Phụ thu &amp; Phạt</h2>
+          <p className="text-xs text-slate-500 mt-0.5">Phụ thu hành lý quá cước hoặc biên bản phạt phát sinh theo chuyến</p>
+        </div>
+        <div className="space-y-3">
+          <input placeholder="Mã chuyến (UUID)" className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500" value={form.maChuyen} onChange={(e) => setForm({ ...form, maChuyen: e.target.value })} />
+          <select className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500" value={form.loai} onChange={(e) => setForm({ ...form, loai: e.target.value as any })}>
+            <option value="PHU_THU_HANH_LY">Phụ thu hành lý</option>
+            <option value="PHAT_VI_PHAM">Phạt vi phạm</option>
+            <option value="PHU_THU_KHAC">Phụ thu khác</option>
+          </select>
+          <input placeholder="Lý do" className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500" value={form.lyDo} onChange={(e) => setForm({ ...form, lyDo: e.target.value })} />
+          <input type="number" min={1000} className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500" value={form.soTien} onChange={(e) => setForm({ ...form, soTien: Number(e.target.value) })} />
+        </div>
         <Button onClick={() => createMutation.mutate()} disabled={createMutation.isPending}>Lưu phụ thu</Button>
       </div>
 
-      <div className="bg-white rounded-xl border p-4 divide-y text-sm">
-        {items.map((p) => (
-          <div key={p.maPhuThuPhat} className="py-2 flex justify-between">
-            <div><strong>{p.loai}</strong> — {p.lyDo}</div>
-            <div>{Number(p.soTien).toLocaleString('vi-VN')} đ</div>
-          </div>
-        ))}
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+        <div className="px-6 py-3.5 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between">
+          <h3 className="font-semibold text-sm text-slate-900">Lịch sử phụ thu &amp; phạt</h3>
+          <span className="text-xs text-slate-500">{items.length} khoản</span>
+        </div>
+        <div className="divide-y divide-slate-100 text-sm">
+          {items.length === 0 ? (
+            <div className="px-6 py-8 text-center text-slate-500">Chưa có khoản phụ thu hoặc phạt nào.</div>
+          ) : (
+            items.map((p) => (
+              <div key={p.maPhuThuPhat} className="px-6 py-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <strong className="text-slate-900">{p.loai}</strong> <span className="text-slate-500">— {p.lyDo}</span>
+                </div>
+                <div className="font-semibold text-sky-700 tabular-nums shrink-0">{Number(p.soTien).toLocaleString('vi-VN')} đ</div>
+              </div>
+            ))
+          )}
+        </div>
       </div>
     </div>
   );
