@@ -1,19 +1,50 @@
-import React, { useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
-import { apiClient, Button, useAuth } from '@busflow/ui';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { Link, useSearchParams } from 'react-router-dom';
+import { apiClient, Button, formatVietnamDateTime, useAuth } from '@busflow/ui';
 
 export function ReviewTripPage() {
   const { user } = useAuth();
-  const [maVe, setMaVe] = useState('');
+  const [searchParams] = useSearchParams();
+  const [maVe, setMaVe] = useState(searchParams.get('maVe') || '');
   const [soSao, setSoSao] = useState(5);
   const [noiDung, setNoiDung] = useState('');
   const [msg, setMsg] = useState('');
+  const [errMsg, setErrMsg] = useState('');
+
+  const { data: myTickets = [] } = useQuery<any[]>({
+    queryKey: ['my-tickets', user?.maNguoiDung],
+    enabled: Boolean(user),
+    queryFn: async () => (await apiClient.get('/api/v1/tickets/my')).data,
+  });
+
+  const completedTickets = useMemo(
+    () =>
+      myTickets.filter(
+        (t) =>
+          t.trangThai !== 'DA_HUY' &&
+          t.trangThai !== 'DA_DOI' &&
+          t.chiTiet?.datVe?.chuyen?.trangThai === 'HOAN_THANH',
+      ),
+    [myTickets],
+  );
+
+  useEffect(() => {
+    if (!maVe && completedTickets.length > 0) {
+      setMaVe(completedTickets[0].maVe);
+    }
+  }, [completedTickets, maVe]);
 
   const reviewMutation = useMutation({
     mutationFn: async () => (await apiClient.post('/api/v1/reviews', { maVe, soSao, noiDung })).data,
-    onSuccess: () => setMsg('Cảm ơn bạn đã đánh giá chuyến đi!'),
-    onError: (err: any) => setMsg(err?.response?.data?.message || 'Không thể gửi đánh giá'),
+    onSuccess: () => {
+      setErrMsg('');
+      setMsg('Cảm ơn bạn đã đánh giá chuyến đi!');
+    },
+    onError: (err: any) => {
+      setMsg('');
+      setErrMsg(err?.response?.data?.message || 'Không thể gửi đánh giá');
+    },
   });
 
   return (
@@ -34,13 +65,31 @@ export function ReviewTripPage() {
 
         <div className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1.5">Mã vé đã hoàn thành</label>
-            <input
-              placeholder="Mã vé (UUID)"
-              className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
-              value={maVe}
-              onChange={(e) => setMaVe(e.target.value)}
-            />
+            <label className="block text-xs font-semibold text-slate-600 mb-1.5">Chọn vé đã hoàn thành</label>
+            {user && completedTickets.length > 0 ? (
+              <select
+                className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-medium bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
+                value={maVe}
+                onChange={(e) => setMaVe(e.target.value)}
+              >
+                {completedTickets.map((t) => {
+                  const c = t.chiTiet?.datVe?.chuyen;
+                  return (
+                    <option key={t.maVe} value={t.maVe}>
+                      Ghế {t.chiTiet?.ghe?.soGhe} · {c?.tuyen?.maTuyenCode} ({c?.tuyen?.benDi} → {c?.tuyen?.benDen}) ·{' '}
+                      {c?.gioKhoiHanh ? formatVietnamDateTime(c.gioKhoiHanh) : ''}
+                    </option>
+                  );
+                })}
+              </select>
+            ) : (
+              <input
+                placeholder="Mã vé (UUID)"
+                className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
+                value={maVe}
+                onChange={(e) => setMaVe(e.target.value)}
+              />
+            )}
           </div>
 
           <div>
@@ -78,6 +127,7 @@ export function ReviewTripPage() {
         <Button variant="primary" className="w-full py-2.5" onClick={() => reviewMutation.mutate()} disabled={!maVe || reviewMutation.isPending}>
           Gửi đánh giá
         </Button>
+        {errMsg && <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-sm text-rose-700">{errMsg}</div>}
         {msg && <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-800">{msg}</div>}
       </div>
     </div>

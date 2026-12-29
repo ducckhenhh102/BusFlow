@@ -5,13 +5,24 @@ import { apiClient, Button, Modal, StatusBadge, formatVietnamDateTime, useAuth }
 
 type TicketFilterTab = 'HIEU_LUC' | 'DA_DOI' | 'DA_HUY' | 'DA_SU_DUNG' | 'ALL';
 
-function getTicketStatusMeta(status?: string): {
+function getEffectiveStatus(t: any): 'HIEU_LUC' | 'DA_DOI' | 'DA_HUY' | 'DA_SU_DUNG' {
+  if (t.trangThai === 'DA_HUY') return 'DA_HUY';
+  if (t.trangThai === 'DA_DOI') return 'DA_DOI';
+  const tripStatus = t.chiTiet?.datVe?.chuyen?.trangThai;
+  if (t.trangThai === 'DA_LEN_XE' || t.trangThai === 'DA_SU_DUNG' || tripStatus === 'HOAN_THANH') {
+    return 'DA_SU_DUNG';
+  }
+  return 'HIEU_LUC';
+}
+
+function getTicketStatusMeta(t: any): {
   label: string;
   tone: 'success' | 'warning' | 'danger' | 'neutral';
   stubClass: string;
   accentClass: string;
 } {
-  switch (status) {
+  const effective = getEffectiveStatus(t);
+  switch (effective) {
     case 'HIEU_LUC':
       return {
         label: 'Hiệu lực',
@@ -19,13 +30,15 @@ function getTicketStatusMeta(status?: string): {
         stubClass: 'bg-sky-50 text-sky-900 border-sky-100',
         accentClass: 'text-sky-700',
       };
-    case 'DA_SU_DUNG':
+    case 'DA_SU_DUNG': {
+      const tripDone = t.chiTiet?.datVe?.chuyen?.trangThai === 'HOAN_THANH';
       return {
-        label: 'Đã sử dụng',
+        label: tripDone ? 'Đã hoàn thành' : 'Đã lên xe',
         tone: 'neutral',
         stubClass: 'bg-slate-100 text-slate-700 border-slate-200',
         accentClass: 'text-slate-600',
       };
+    }
     case 'DA_HUY':
       return {
         label: 'Đã hủy',
@@ -39,13 +52,6 @@ function getTicketStatusMeta(status?: string): {
         tone: 'warning',
         stubClass: 'bg-amber-50/80 text-amber-900 border-amber-100',
         accentClass: 'text-amber-700',
-      };
-    default:
-      return {
-        label: status || 'Hiệu lực',
-        tone: 'success',
-        stubClass: 'bg-sky-50 text-sky-900 border-sky-100',
-        accentClass: 'text-sky-700',
       };
   }
 }
@@ -80,17 +86,15 @@ export function MyTicketsPage() {
   const counts = useMemo(() => {
     const c = { ALL: tickets.length, HIEU_LUC: 0, DA_DOI: 0, DA_HUY: 0, DA_SU_DUNG: 0 };
     for (const t of tickets) {
-      if (t.trangThai === 'HIEU_LUC') c.HIEU_LUC++;
-      else if (t.trangThai === 'DA_DOI') c.DA_DOI++;
-      else if (t.trangThai === 'DA_HUY') c.DA_HUY++;
-      else if (t.trangThai === 'DA_SU_DUNG') c.DA_SU_DUNG++;
+      const eff = getEffectiveStatus(t);
+      c[eff]++;
     }
     return c;
   }, [tickets]);
 
   const filteredTickets = useMemo(() => {
     if (activeTab === 'ALL') return tickets;
-    return tickets.filter((t) => t.trangThai === activeTab);
+    return tickets.filter((t) => getEffectiveStatus(t) === activeTab);
   }, [tickets, activeTab]);
 
   const downloadPdf = async (maVe: string) => {
@@ -214,11 +218,14 @@ export function MyTicketsPage() {
           ) : (
             <div className="space-y-4">
               {filteredTickets.map((t) => {
-                const statusMeta = getTicketStatusMeta(t.trangThai);
-                const isActive = t.trangThai === 'HIEU_LUC';
-                const isInactive = t.trangThai === 'DA_HUY' || t.trangThai === 'DA_DOI';
+                const effectiveStatus = getEffectiveStatus(t);
+                const statusMeta = getTicketStatusMeta(t);
+                const isActive = effectiveStatus === 'HIEU_LUC';
+                const isInactive = effectiveStatus === 'DA_HUY' || effectiveStatus === 'DA_DOI';
+                const isUsed = effectiveStatus === 'DA_SU_DUNG';
                 const chuyen = t.chiTiet?.datVe?.chuyen;
                 const tuyen = chuyen?.tuyen;
+                const canReview = chuyen?.trangThai === 'HOAN_THANH' && !isInactive;
                 return (
                   <div
                     key={t.maVe}
@@ -302,13 +309,20 @@ export function MyTicketsPage() {
                             </Link>
                           </>
                         )}
-                        {t.trangThai === 'DA_SU_DUNG' && (
-                          <Link
-                            to="/reviews"
-                            className="inline-flex items-center justify-center px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold transition-colors"
-                          >
-                            Đánh giá chuyến đi
-                          </Link>
+                        {isUsed && (
+                          <>
+                            <Button variant="secondary" onClick={() => downloadPdf(t.maVe)} className="text-xs py-2">
+                              Tải vé PDF
+                            </Button>
+                            {canReview && (
+                              <Link
+                                to={`/reviews?maVe=${encodeURIComponent(t.maVe)}`}
+                                className="inline-flex items-center justify-center px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold transition-colors"
+                              >
+                                Đánh giá chuyến đi
+                              </Link>
+                            )}
+                          </>
                         )}
                       </div>
                     </div>

@@ -34,7 +34,11 @@ export function CancelReschedulePage() {
   });
 
   const activeTickets = useMemo(
-    () => myTickets.filter((t) => t.trangThai === 'HIEU_LUC'),
+    () =>
+      myTickets.filter((t) => {
+        const tripStatus = t.chiTiet?.datVe?.chuyen?.trangThai;
+        return t.trangThai === 'HIEU_LUC' && tripStatus !== 'HOAN_THANH' && tripStatus !== 'DA_HUY';
+      }),
     [myTickets],
   );
 
