@@ -99,7 +99,7 @@ export default async function HomePage() {
                 </svg>
               </span>
               <span>
-                Bus<span style={{ color: '#0064d2' }}>Flow</span>
+                Bus<span style={{ color: '#bae6fd' }}>Flow</span>
               </span>
             </a>
 
@@ -465,41 +465,41 @@ export default async function HomePage() {
                   </svg>
                 </span>
                 <span>
-                  Bus<span style={{ color: '#0064d2' }}>Flow</span>
+                  Bus<span style={{ color: '#7dd3fc' }}>Flow</span>
                 </span>
               </a>
-              <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.65, color: '#64748b' }}>
+              <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.65, color: 'rgba(224, 242, 254, 0.8)' }}>
                 Nền tảng đặt vé xe khách liên tỉnh trực tuyến — chọn ghế 2 tầng trực quan, xuất vé điện tử QR và đổi trả minh bạch.
               </p>
               <div
                 style={{
-                  padding: '12px 16px',
+                  padding: '14px 16px',
                   borderRadius: 14,
-                  background: '#f0f9ff',
-                  border: '1px solid #bae6fd',
+                  background: 'rgba(255, 255, 255, 0.1)',
+                  border: '1px solid rgba(255, 255, 255, 0.16)',
                   display: 'inline-flex',
                   flexDirection: 'column',
                   gap: 3,
                   alignSelf: 'flex-start',
                 }}
               >
-                <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#0369a1' }}>
+                <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#bae6fd' }}>
                   Tổng đài hỗ trợ hành khách
                 </span>
-                <a href="tel:19006067" style={{ fontSize: 20, fontWeight: 800, color: '#0064d2', textDecoration: 'none' }}>
+                <a href="tel:19006067" style={{ fontSize: 22, fontWeight: 800, color: '#ffffff', textDecoration: 'none' }}>
                   1900 6067
                 </a>
-                <span style={{ fontSize: 11.5, color: '#64748b' }}>Phục vụ mỗi ngày · 05:00 – 23:00</span>
+                <span style={{ fontSize: 11.5, color: 'rgba(186, 230, 253, 0.8)' }}>Phục vụ mỗi ngày · 05:00 – 23:00</span>
               </div>
             </div>
 
             <div>
               <h3 className="bf-footer-col-title">Tuyến phổ biến</h3>
               <ul className="bf-footer-list">
-                <li><a href="/app/">Hà Nội → Hải Phòng <span style={{ color: '#ea580c', fontWeight: 700 }}>(150.000đ)</span></a></li>
-                <li><a href="/app/">Hà Nội → Sa Pa <span style={{ color: '#ea580c', fontWeight: 700 }}>(350.000đ)</span></a></li>
-                <li><a href="/app/">Hà Nội → Vinh <span style={{ color: '#ea580c', fontWeight: 700 }}>(300.000đ)</span></a></li>
-                <li><a href="/app/" style={{ color: '#0064d2', fontWeight: 700 }}>Xem tất cả chuyến →</a></li>
+                <li><a href="/app/">Hà Nội → Hải Phòng <span style={{ color: '#fdba74', fontWeight: 700 }}>(150.000đ)</span></a></li>
+                <li><a href="/app/">Hà Nội → Sa Pa <span style={{ color: '#fdba74', fontWeight: 700 }}>(350.000đ)</span></a></li>
+                <li><a href="/app/">Hà Nội → Vinh <span style={{ color: '#fdba74', fontWeight: 700 }}>(300.000đ)</span></a></li>
+                <li><a href="/app/" style={{ color: '#7dd3fc', fontWeight: 700 }}>Xem tất cả chuyến →</a></li>
               </ul>
             </div>
 
@@ -513,7 +513,7 @@ export default async function HomePage() {
                   <LandingMemberLink
                     guestLabel="Đăng ký thành viên"
                     memberLabel="Vé của tôi"
-                    style={{ color: '#475569', textDecoration: 'none' }}
+                    style={{ color: 'rgba(224, 242, 254, 0.85)', textDecoration: 'none' }}
                   />
                 </li>
               </ul>
@@ -521,7 +521,7 @@ export default async function HomePage() {
 
             <div>
               <h3 className="bf-footer-col-title">Hỗ trợ &amp; Thanh toán</h3>
-              <ul className="bf-footer-list" style={{ fontSize: 12.5, color: '#64748b', gap: 7 }}>
+              <ul className="bf-footer-list" style={{ fontSize: 12.5, color: 'rgba(224, 242, 254, 0.8)', gap: 7 }}>
                 <li>• Giữ chỗ an toàn 10 phút trong lúc thanh toán.</li>
                 <li>• Hủy vé trước ≥ 24h phí 10%, trước ≥ 4h phí 30%.</li>
                 <li>• Tích điểm thành viên đổi giảm tới 50% giá vé.</li>
@@ -533,11 +533,10 @@ export default async function HomePage() {
                     style={{
                       padding: '4px 10px',
                       borderRadius: 8,
-                      background: '#f8fafc',
-                      border: '1px solid #e2e8f0',
+                      background: 'rgba(255, 255, 255, 0.95)',
                       fontSize: 11.5,
-                      fontWeight: 700,
-                      color: '#334155',
+                      fontWeight: 800,
+                      color: '#0b3a6e',
                     }}
                   >
                     {m}
