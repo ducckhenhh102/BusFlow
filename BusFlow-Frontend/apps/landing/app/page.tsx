@@ -449,22 +449,107 @@ export default async function HomePage() {
 
       {/* FOOTER */}
       <footer className="bf-footer">
-        <div className="bf-container" style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 20, alignItems: 'center' }}>
-          <div>
-            <div style={{ color: '#0f172a', fontSize: 19, fontWeight: 800, marginBottom: 4 }}>
-              Bus<span style={{ color: '#0064d2' }}>Flow</span>
+        <div className="bf-container">
+          <div className="bf-footer-grid">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <a href="/" className="bf-brand">
+                <span className="bf-brand-mark" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M8 6v6" />
+                    <path d="M15 6v6" />
+                    <path d="M2 12h19.6" />
+                    <path d="M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3" />
+                    <circle cx="7" cy="18" r="2" />
+                    <path d="M9 18h5" />
+                    <circle cx="16" cy="18" r="2" />
+                  </svg>
+                </span>
+                <span>
+                  Bus<span style={{ color: '#0064d2' }}>Flow</span>
+                </span>
+              </a>
+              <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.65, color: '#64748b' }}>
+                Nền tảng đặt vé xe khách liên tỉnh trực tuyến — chọn ghế 2 tầng trực quan, xuất vé điện tử QR và đổi trả minh bạch.
+              </p>
+              <div
+                style={{
+                  padding: '12px 16px',
+                  borderRadius: 14,
+                  background: '#f0f9ff',
+                  border: '1px solid #bae6fd',
+                  display: 'inline-flex',
+                  flexDirection: 'column',
+                  gap: 3,
+                  alignSelf: 'flex-start',
+                }}
+              >
+                <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#0369a1' }}>
+                  Tổng đài hỗ trợ hành khách
+                </span>
+                <a href="tel:19006067" style={{ fontSize: 20, fontWeight: 800, color: '#0064d2', textDecoration: 'none' }}>
+                  1900 6067
+                </a>
+                <span style={{ fontSize: 11.5, color: '#64748b' }}>Phục vụ mỗi ngày · 05:00 – 23:00</span>
+              </div>
             </div>
-            <div style={{ fontSize: 13.5 }}>Nền tảng đặt vé xe khách liên tỉnh trực tuyến.</div>
+
+            <div>
+              <h3 className="bf-footer-col-title">Tuyến phổ biến</h3>
+              <ul className="bf-footer-list">
+                <li><a href="/app/">Hà Nội → Hải Phòng <span style={{ color: '#ea580c', fontWeight: 700 }}>(150.000đ)</span></a></li>
+                <li><a href="/app/">Hà Nội → Sa Pa <span style={{ color: '#ea580c', fontWeight: 700 }}>(350.000đ)</span></a></li>
+                <li><a href="/app/">Hà Nội → Vinh <span style={{ color: '#ea580c', fontWeight: 700 }}>(300.000đ)</span></a></li>
+                <li><a href="/app/" style={{ color: '#0064d2', fontWeight: 700 }}>Xem tất cả chuyến →</a></li>
+              </ul>
+            </div>
+
+            <div>
+              <h3 className="bf-footer-col-title">Dịch vụ</h3>
+              <ul className="bf-footer-list">
+                <li><a href="/app/">Tìm chuyến xe</a></li>
+                <li><a href="/app/my-tickets">Tra cứu vé điện tử</a></li>
+                <li><a href="/app/cancel-reschedule">Hủy / Đổi vé trực tuyến</a></li>
+                <li>
+                  <LandingMemberLink
+                    guestLabel="Đăng ký thành viên"
+                    memberLabel="Vé của tôi"
+                    style={{ color: '#475569', textDecoration: 'none' }}
+                  />
+                </li>
+              </ul>
+            </div>
+
+            <div>
+              <h3 className="bf-footer-col-title">Hỗ trợ &amp; Thanh toán</h3>
+              <ul className="bf-footer-list" style={{ fontSize: 12.5, color: '#64748b', gap: 7 }}>
+                <li>• Giữ chỗ an toàn 10 phút trong lúc thanh toán.</li>
+                <li>• Hủy vé trước ≥ 24h phí 10%, trước ≥ 4h phí 30%.</li>
+                <li>• Tích điểm thành viên đổi giảm tới 50% giá vé.</li>
+              </ul>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 12 }}>
+                {['VietQR', 'MoMo', 'VNPay', 'ZaloPay'].map((m) => (
+                  <span
+                    key={m}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: 8,
+                      background: '#f8fafc',
+                      border: '1px solid #e2e8f0',
+                      fontSize: 11.5,
+                      fontWeight: 700,
+                      color: '#334155',
+                    }}
+                  >
+                    {m}
+                  </span>
+                ))}
+              </div>
+            </div>
           </div>
-          <div style={{ display: 'flex', gap: 24, fontSize: 13.5, fontWeight: 600, flexWrap: 'wrap' }}>
-            <a href="/app/" style={{ color: '#475569', textDecoration: 'none' }}>Tìm chuyến xe</a>
-            <a href="/app/my-tickets" style={{ color: '#475569', textDecoration: 'none' }}>Tra cứu vé</a>
-            <LandingMemberLink
-              guestLabel="Đăng ký thành viên"
-              memberLabel="Vé của tôi"
-              style={{ color: '#475569', textDecoration: 'none' }}
-            />
-            <span style={{ color: '#0064d2' }}>Tổng đài: 1900 6067</span>
+
+          <div className="bf-footer-bottom">
+            <span>© 2026 BusFlow. Hệ thống đặt vé &amp; vận hành xe khách liên tỉnh.</span>
+            <span>hotro@busflow.vn · Giữ chỗ 10 phút · Vé điện tử QR</span>
           </div>
         </div>
       </footer>
