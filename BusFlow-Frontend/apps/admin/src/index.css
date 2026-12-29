@@ -4,12 +4,13 @@
 
 @layer base {
   html {
-    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
+    font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
     -webkit-font-smoothing: antialiased;
   }
 
   body {
-    @apply bg-slate-50 text-slate-900;
+    background-color: #f7f6f2;
+    color: #14171f;
   }
 
   input[type='text'],
@@ -20,6 +21,6 @@
   input[type='email'],
   select,
   textarea {
-    @apply transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500;
+    @apply transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-[#B58A4A]/30 focus:border-[#B58A4A];
   }
 }

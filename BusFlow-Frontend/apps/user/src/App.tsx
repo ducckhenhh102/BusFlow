@@ -26,27 +26,27 @@ export function App() {
       await login(tenDangNhap, matKhau);
       setLoginOpen(false);
     } catch {
-      setLoginErr('Sai số điện thoại hoặc mật khẩu. Vui lòng thử lại.');
+      setLoginErr('Sai số điện thoại hoặc mật khẩu. Vui lòng kiểm tra lại.');
     } finally {
       setSubmitting(false);
     }
   };
 
   const navCls = ({ isActive }: { isActive: boolean }) =>
-    `px-3.5 py-2 rounded-xl text-sm font-semibold transition-all ${
+    `px-3 py-1.5 text-sm font-medium transition-colors border-b-2 ${
       isActive
-        ? 'bg-blue-50 text-blue-700'
-        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
+        ? 'text-[#14171F] border-[#B58A4A]'
+        : 'text-stone-500 border-transparent hover:text-[#14171F]'
     }`;
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col">
-      <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200/80">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-6">
-            <Link to="/" className="inline-flex items-center gap-2.5 group">
-              <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-orange-500 to-amber-500 text-white flex items-center justify-center shadow-md shadow-orange-500/25 group-hover:scale-105 transition-transform">
-                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+    <div className="min-h-screen bg-[#F7F6F2] flex flex-col text-[#14171F]">
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#E6E2D8]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-18 py-3.5 flex items-center justify-between gap-6">
+          <div className="flex items-center gap-10">
+            <Link to="/" className="inline-flex items-center gap-3 group">
+              <span className="w-8 h-8 rounded-md bg-[#14171F] text-[#D4AF6A] flex items-center justify-center border border-[#B58A4A]/40">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M8 6v6" />
                   <path d="M15 6v6" />
                   <path d="M2 12h19.6" />
@@ -56,54 +56,54 @@ export function App() {
                   <circle cx="16" cy="18" r="2" />
                 </svg>
               </span>
-              <span className="font-extrabold text-xl tracking-tight text-slate-900">
-                Bus<span className="text-blue-600">Flow</span>
+              <span className="font-serif font-bold text-xl tracking-tight text-[#14171F]">
+                BusFlow
               </span>
             </Link>
 
-            <nav className="hidden md:flex items-center gap-1">
+            <nav className="hidden md:flex items-center gap-4">
               <NavLink to="/" end className={navCls}>Tìm chuyến</NavLink>
               <NavLink to="/my-tickets" className={navCls}>Vé của tôi</NavLink>
-              <NavLink to="/cancel-reschedule" className={navCls}>Hủy/Đổi vé</NavLink>
+              <NavLink to="/cancel-reschedule" className={navCls}>Hủy / Đổi vé</NavLink>
               <NavLink to="/reviews" className={navCls}>Đánh giá</NavLink>
             </nav>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-4">
             <a
               href="/admin/"
-              className="hidden sm:inline-flex text-xs font-semibold text-slate-500 hover:text-blue-700 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 transition-colors"
+              className="hidden sm:inline-block text-xs font-medium text-stone-500 hover:text-[#14171F] transition-colors"
             >
-              Điều hành
+              Quản trị
             </a>
             {user ? (
-              <div className="flex items-center gap-2.5 pl-3 border-l border-slate-200">
-                <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 text-white text-xs font-bold flex items-center justify-center">
-                  {(user.hoTen || 'U').slice(0, 1).toUpperCase()}
+              <div className="flex items-center gap-3 pl-4 border-l border-[#E6E2D8]">
+                <div className="w-8 h-8 rounded-full bg-[#14171F] text-[#D4AF6A] text-xs font-semibold flex items-center justify-center">
+                  {(user.hoTen || 'K').slice(0, 1).toUpperCase()}
                 </div>
                 <div className="hidden sm:block leading-tight">
-                  <div className="text-xs font-bold text-slate-900">{user.hoTen}</div>
-                  <div className="text-[11px] text-slate-500">{user.tenDangNhap}</div>
+                  <div className="text-xs font-semibold text-[#14171F]">{user.hoTen}</div>
+                  <div className="text-[11px] text-stone-500">{user.tenDangNhap}</div>
                 </div>
                 <button
                   type="button"
                   onClick={logout}
-                  className="text-xs font-semibold text-rose-600 hover:bg-rose-50 px-2.5 py-1.5 rounded-lg transition-colors"
+                  className="text-xs font-medium text-stone-500 hover:text-rose-800 transition-colors"
                 >
                   Đăng xuất
                 </button>
               </div>
             ) : (
-              <Button variant="primary" onClick={() => setLoginOpen(true)}>
+              <Button variant="primary" onClick={() => setLoginOpen(true)} className="px-5 py-2 text-xs uppercase tracking-wider">
                 Đăng nhập
               </Button>
             )}
           </div>
         </div>
-        <nav className="flex md:hidden items-center gap-1 px-4 pb-2 overflow-x-auto">
+        <nav className="flex md:hidden items-center gap-4 px-4 pb-2.5 overflow-x-auto border-t border-stone-100 pt-2">
           <NavLink to="/" end className={navCls}>Tìm chuyến</NavLink>
           <NavLink to="/my-tickets" className={navCls}>Vé của tôi</NavLink>
-          <NavLink to="/cancel-reschedule" className={navCls}>Hủy/Đổi vé</NavLink>
+          <NavLink to="/cancel-reschedule" className={navCls}>Hủy / Đổi vé</NavLink>
           <NavLink to="/reviews" className={navCls}>Đánh giá</NavLink>
         </nav>
       </header>
@@ -120,48 +120,53 @@ export function App() {
         </Routes>
       </main>
 
-      <footer className="border-t border-slate-200/80 bg-white mt-16 pb-14 sm:pb-6">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 sm:pr-44 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
-          <div className="font-semibold text-slate-700">BusFlow Passenger Portal — Đặt vé xe khách liên tỉnh trực tuyến</div>
-          <div className="flex items-center gap-4">
-            <span>Hotline 24/7: <strong className="text-orange-600">1900-6067</strong></span>
-            <a href="/" className="hover:text-blue-600">Trang chủ</a>
-            <a href="/admin/" className="hover:text-blue-600">Cổng điều hành</a>
+      <footer className="border-t border-[#E6E2D8] bg-white mt-20">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 sm:pr-44 py-7 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-stone-500">
+          <div className="flex items-center gap-3">
+            <span className="font-serif font-bold text-sm text-[#14171F]">BusFlow</span>
+            <span className="text-stone-300">|</span>
+            <span>Dịch vụ vận tải hành khách hạng thương gia</span>
+          </div>
+          <div className="flex items-center gap-5">
+            <span>Tổng đài: <strong className="text-[#14171F]">1900 6067</strong></span>
+            <a href="/" className="hover:text-[#14171F]">Trang chủ</a>
+            <a href="/admin/" className="hover:text-[#14171F]">Điều hành</a>
           </div>
         </div>
       </footer>
 
-      <Modal open={loginOpen} title="Đăng nhập hành khách BusFlow" onClose={() => setLoginOpen(false)}>
+      <Modal open={loginOpen} title="Đăng nhập thành viên BusFlow" onClose={() => setLoginOpen(false)}>
         <form onSubmit={handleLogin} className="space-y-4">
           {loginErr && (
-            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-700">
+            <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800">
               {loginErr}
             </div>
           )}
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1.5">Số điện thoại / Tên đăng nhập</label>
+            <label className="block text-xs font-medium text-stone-600 mb-1.5">Số điện thoại</label>
             <input
-              className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+              className="w-full border border-[#E6E2D8] rounded-lg px-3.5 py-2.5 text-sm bg-[#FAF9F6] focus:bg-white focus:outline-none focus:border-[#B58A4A]"
               value={tenDangNhap}
               onChange={(e) => setTenDangNhap(e.target.value)}
               required
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1.5">Mật khẩu</label>
+            <label className="block text-xs font-medium text-stone-600 mb-1.5">Mật khẩu</label>
             <input
               type="password"
-              className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+              className="w-full border border-[#E6E2D8] rounded-lg px-3.5 py-2.5 text-sm bg-[#FAF9F6] focus:bg-white focus:outline-none focus:border-[#B58A4A]"
               value={matKhau}
               onChange={(e) => setMatKhau(e.target.value)}
               required
             />
           </div>
-          <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-100 text-xs text-blue-800">
-            Tài khoản mẫu: <code className="font-bold">0912345678</code> / <code className="font-bold">BusFlow@2026!</code>
+          <div className="p-3 rounded-lg bg-[#FAF9F6] border border-[#E6E2D8] text-xs text-stone-600">
+            Tài khoản thử nghiệm: <strong className="text-stone-900">0912345678</strong> · Mật khẩu:{' '}
+            <strong className="text-stone-900">BusFlow@2026!</strong>
           </div>
           <Button type="submit" variant="primary" className="w-full py-2.5" disabled={submitting}>
-            {submitting ? 'Đang đăng nhập...' : 'Đăng nhập ngay'}
+            {submitting ? 'Đang xác thực...' : 'Đăng nhập'}
           </Button>
         </form>
       </Modal>

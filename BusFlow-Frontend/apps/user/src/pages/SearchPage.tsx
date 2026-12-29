@@ -32,12 +32,12 @@ function formatDuration(startIso: string, endIso: string): string {
   const mins = Math.max(0, Math.round((new Date(endIso).getTime() - new Date(startIso).getTime()) / 60000));
   const h = Math.floor(mins / 60);
   const m = mins % 60;
-  return h > 0 ? `${h}g ${m > 0 ? `${m}p` : ''}`.trim() : `${m}p`;
+  return h > 0 ? `${h} giờ ${m > 0 ? `${m} phút` : ''}`.trim() : `${m} phút`;
 }
 
 function formatVehicleType(loaiXe: string): string {
   const map: Record<string, string> = {
-    LIMOUSINE_16: 'Limousine 16 chỗ VIP',
+    LIMOUSINE_16: 'Limousine 16 chỗ',
     LIMOUSINE_24: 'Limousine 24 Cabin',
     GIUONG_NAM_36: 'Giường nằm 36 chỗ',
     GHE_NGOI_45: 'Ghế ngồi 45 chỗ',
@@ -125,48 +125,50 @@ export function SearchPage() {
 
   return (
     <div>
-      {/* HERO SEARCH BANNER */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-slate-950 via-blue-950 to-blue-800 text-white pt-10 pb-20">
+      {/* EDITORIAL LUXURY HERO */}
+      <section className="relative bg-[#111318] text-white pt-14 pb-24 border-b border-[#B58A4A]/25">
         <div
-          className="absolute inset-0 opacity-20 pointer-events-none"
+          className="absolute inset-0 pointer-events-none"
           style={{
-            backgroundImage:
-              'radial-gradient(circle at 80% 10%, #38bdf8 0%, transparent 45%), radial-gradient(circle at 15% 90%, #f97316 0%, transparent 45%)',
+            background:
+              'linear-gradient(125deg, #0D0F14 0%, #171B24 55%, #1E212B 100%)',
           }}
         />
         <div className="relative max-w-6xl mx-auto px-4 sm:px-6">
-          <div className="max-w-2xl mb-8">
-            <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-semibold text-sky-200 mb-3">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              Đặt vé trực tuyến • Giữ chỗ real-time 10 phút
-            </span>
-            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight">
-              Tìm chuyến xe <span className="text-orange-400">BusFlow</span> phù hợp nhất
+          <div className="max-w-2xl mb-10">
+            <div className="flex items-center gap-3 mb-4">
+              <span className="w-8 h-px bg-[#B58A4A]" />
+              <span className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#D4AF6A]">
+                BusFlow Signature Class
+              </span>
+            </div>
+            <h1 className="font-serif text-3xl sm:text-5xl font-semibold tracking-tight leading-[1.15] text-white">
+              Hành trình thương gia trên mọi cung đường
             </h1>
-            <p className="text-sm sm:text-base text-slate-300 mt-2">
-              So sánh giờ chạy, loại xe giường nằm / Limousine và chọn đúng vị trí ghế trống theo thời gian thực.
+            <p className="text-sm sm:text-base text-stone-300 mt-4 leading-relaxed max-w-xl">
+              Lựa chọn vị trí ghế Limousine và giường nằm cao cấp theo từng chặng đường, lịch khởi hành chuẩn xác và dịch vụ đón trả tận tâm.
             </p>
           </div>
 
-          {/* FLOATING SEARCH CARD */}
+          {/* ARCHITECTURAL SEARCH BAR */}
           <form
             onSubmit={handleSearch}
-            className="bg-white text-slate-900 rounded-2xl p-4 sm:p-5 shadow-2xl shadow-slate-950/30 border border-white/20"
+            className="bg-white text-[#14171F] rounded-xl p-5 sm:p-6 shadow-2xl shadow-black/35 border border-[#E6E2D8]"
           >
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-end">
               <div className="md:col-span-3">
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-                  Điểm đón
+                <label className="block text-[11px] font-semibold uppercase tracking-widest text-stone-500 mb-2">
+                  Điểm đi
                 </label>
                 {allStops.length > 0 ? (
                   <select
                     aria-label="Điểm đi (UUID)"
-                    className="w-full h-11 border border-slate-200 rounded-xl px-3 text-sm font-medium bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                    className="w-full h-11 border border-[#E6E2D8] rounded-lg px-3 text-sm font-medium bg-[#FAF9F6] focus:bg-white focus:outline-none focus:border-[#B58A4A]"
                     value={fromStopId}
                     onChange={(e) => setFromStopId(e.target.value)}
                     required
                   >
-                    <option value="">Chọn bến / trạm đón</option>
+                    <option value="">Chọn bến đón</option>
                     {allStops.map((s) => (
                       <option key={s.maTram} value={s.maTram}>
                         {s.tenTram}{s.tinhThanh ? ` (${s.tinhThanh})` : ''}
@@ -177,7 +179,7 @@ export function SearchPage() {
                   <input
                     aria-label="Điểm đi (UUID)"
                     placeholder="Mã trạm đi (UUID)"
-                    className="w-full h-11 border border-slate-200 rounded-xl px-3 text-sm"
+                    className="w-full h-11 border border-[#E6E2D8] rounded-lg px-3 text-sm"
                     value={fromStopId}
                     onChange={(e) => setFromStopId(e.target.value)}
                     required
@@ -190,25 +192,25 @@ export function SearchPage() {
                   type="button"
                   onClick={handleSwap}
                   title="Đổi chiều đi/đến"
-                  className="h-11 w-11 rounded-xl border border-slate-200 bg-slate-50 hover:bg-blue-50 hover:border-blue-300 text-slate-600 hover:text-blue-700 flex items-center justify-center font-bold transition-colors"
+                  className="h-11 w-11 rounded-lg border border-[#E6E2D8] bg-[#FAF9F6] hover:bg-stone-100 hover:border-[#B58A4A] text-stone-700 flex items-center justify-center text-base transition-colors"
                 >
                   ⇄
                 </button>
               </div>
 
               <div className="md:col-span-3">
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-                  Điểm trả
+                <label className="block text-[11px] font-semibold uppercase tracking-widest text-stone-500 mb-2">
+                  Điểm đến
                 </label>
                 {allStops.length > 0 ? (
                   <select
                     aria-label="Điểm đến (UUID)"
-                    className="w-full h-11 border border-slate-200 rounded-xl px-3 text-sm font-medium bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                    className="w-full h-11 border border-[#E6E2D8] rounded-lg px-3 text-sm font-medium bg-[#FAF9F6] focus:bg-white focus:outline-none focus:border-[#B58A4A]"
                     value={toStopId}
                     onChange={(e) => setToStopId(e.target.value)}
                     required
                   >
-                    <option value="">Chọn bến / trạm trả</option>
+                    <option value="">Chọn bến trả</option>
                     {allStops.map((s) => (
                       <option key={s.maTram} value={s.maTram}>
                         {s.tenTram}{s.tinhThanh ? ` (${s.tinhThanh})` : ''}
@@ -219,7 +221,7 @@ export function SearchPage() {
                   <input
                     aria-label="Điểm đến (UUID)"
                     placeholder="Mã trạm đến (UUID)"
-                    className="w-full h-11 border border-slate-200 rounded-xl px-3 text-sm"
+                    className="w-full h-11 border border-[#E6E2D8] rounded-lg px-3 text-sm"
                     value={toStopId}
                     onChange={(e) => setToStopId(e.target.value)}
                     required
@@ -228,13 +230,13 @@ export function SearchPage() {
               </div>
 
               <div className="md:col-span-2">
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-                  Ngày khởi hành
+                <label className="block text-[11px] font-semibold uppercase tracking-widest text-stone-500 mb-2">
+                  Ngày đi
                 </label>
                 <input
                   aria-label="Ngày đi"
                   type="date"
-                  className="w-full h-11 border border-slate-200 rounded-xl px-3 text-sm font-medium bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                  className="w-full h-11 border border-[#E6E2D8] rounded-lg px-3 text-sm font-medium bg-[#FAF9F6] focus:bg-white focus:outline-none focus:border-[#B58A4A]"
                   value={date}
                   onChange={(e) => setDate(e.target.value)}
                   required
@@ -244,13 +246,13 @@ export function SearchPage() {
               <div className="md:col-span-3 flex gap-2">
                 <select
                   aria-label="Sắp xếp"
-                  className="h-11 min-w-[112px] border border-slate-200 rounded-xl px-3 text-xs font-semibold bg-slate-50/70 text-slate-700"
+                  className="h-11 min-w-[116px] border border-[#E6E2D8] rounded-lg px-3 text-xs font-medium bg-[#FAF9F6] text-stone-700"
                   value={sort}
                   onChange={(e) => setSort(e.target.value as 'recommended' | 'price' | 'time')}
                 >
                   <option value="recommended">Đề xuất</option>
                   <option value="price">Giá thấp nhất</option>
-                  <option value="time">Giờ chạy sớm</option>
+                  <option value="time">Giờ sớm nhất</option>
                 </select>
                 <Button type="submit" variant="accent" className="flex-1 h-11 text-sm whitespace-nowrap" disabled={isFetching}>
                   {isFetching ? 'Đang tìm...' : 'Tìm chuyến'}
@@ -259,16 +261,18 @@ export function SearchPage() {
             </div>
 
             {routes.length > 0 && (
-              <div className="mt-4 pt-3 border-t border-slate-100 flex items-center gap-2 flex-wrap">
-                <span className="text-xs font-semibold text-slate-500">Tuyến phổ biến:</span>
+              <div className="mt-4 pt-3.5 border-t border-stone-100 flex items-center gap-2 flex-wrap">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-400 mr-1">
+                  Tuyến tiêu biểu
+                </span>
                 {routes.slice(0, 4).map((r) => (
                   <button
                     key={r.maTuyen}
                     type="button"
                     onClick={() => quickSelectRoute(r)}
-                    className="text-xs font-semibold px-3 py-1 rounded-full bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 transition-colors"
+                    className="text-xs font-medium px-3 py-1 rounded-md bg-[#FAF9F6] hover:bg-[#14171F] text-stone-700 hover:text-white border border-[#E6E2D8] hover:border-[#14171F] transition-colors"
                   >
-                    {r.maTuyenCode}: {r.benDi} → {r.benDen}
+                    {r.benDi} — {r.benDen}
                   </button>
                 ))}
               </div>
@@ -277,98 +281,124 @@ export function SearchPage() {
         </div>
       </section>
 
-      {/* RESULTS */}
-      <section className="max-w-6xl mx-auto px-4 sm:px-6 -mt-8 relative z-10 space-y-4">
+      {/* RESULTS & SERVICE HIGHLIGHTS */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 pt-10 space-y-6">
         {submitted && !isFetching && trips.length === 0 && (
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-10 text-center shadow-sm">
-            <div className="text-3xl mb-2">🚌</div>
-            <h2 className="text-base font-bold text-slate-900">Chưa tìm thấy chuyến xe phù hợp trong ngày {date}</h2>
-            <p className="text-sm text-slate-500 mt-1">
-              Thử đổi sang ngày khác hoặc chọn một trong các tuyến phổ biến phía trên.
+          <div className="bg-white rounded-xl border border-[#E6E2D8] p-10 text-center">
+            <h2 className="font-serif text-xl font-semibold text-[#14171F]">
+              Chưa có chuyến khởi hành phù hợp ngày {date}
+            </h2>
+            <p className="text-sm text-stone-500 mt-2">
+              Quý khách vui lòng chọn ngày khác hoặc tham khảo các tuyến tiêu biểu phía trên.
             </p>
           </div>
         )}
 
+        {!submitted && (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2">
+            {[
+              {
+                num: '01',
+                title: 'Khoang hành khách riêng tư',
+                desc: 'Ghế da cao cấp ngả sâu, rèm che riêng biệt, cổng sạc và Wi-Fi tốc độ cao trên mọi tuyến đường dài.',
+              },
+              {
+                num: '02',
+                title: 'Đúng vị trí, đúng lịch trình',
+                desc: 'Sơ đồ ghế hai tầng hiển thị chính xác theo từng chặng đón-trả, đảm bảo cam kết khởi hành đúng giờ.',
+              },
+              {
+                num: '03',
+                title: 'Lên xe bằng vé điện tử QR',
+                desc: 'Nhận vé điện tử và hóa đơn ngay sau khi hoàn tất đặt chỗ. Hỗ trợ đổi chuyến và hoàn tiền minh bạch.',
+              },
+            ].map((item) => (
+              <div key={item.num} className="bg-white border border-[#E6E2D8] rounded-xl p-6">
+                <div className="text-xs font-semibold tracking-[0.2em] text-[#B58A4A] mb-3">{item.num}</div>
+                <h3 className="font-serif text-lg font-semibold text-[#14171F] mb-2">{item.title}</h3>
+                <p className="text-sm text-stone-500 leading-relaxed">{item.desc}</p>
+              </div>
+            ))}
+          </div>
+        )}
+
         {trips.length > 0 && (
-          <div className="flex items-center justify-between pt-2">
-            <h2 className="text-base font-bold text-slate-900">
-              Tìm thấy <span className="text-blue-600">{trips.length}</span> chuyến xe đang mở bán
+          <div className="flex items-center justify-between border-b border-[#E6E2D8] pb-3">
+            <h2 className="font-serif text-xl font-semibold text-[#14171F]">
+              Lịch khởi hành ({trips.length} chuyến)
             </h2>
           </div>
         )}
 
         <div className="space-y-4">
-          {trips.map((t) => {
-            const fillPct = t.totalSeats > 0 ? Math.round(((t.totalSeats - t.availableSeats) / t.totalSeats) * 100) : 0;
-            return (
-              <div
-                key={t.maChuyen}
-                className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm hover:shadow-md hover:border-blue-300 transition-all"
-              >
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
-                  <div className="space-y-3 flex-1">
-                    <div className="flex items-center gap-2.5 flex-wrap">
-                      <span className="px-2.5 py-0.5 rounded-lg bg-blue-50 text-blue-700 font-bold text-xs">
-                        {t.tuyen.maTuyenCode}
-                      </span>
-                      <span className="font-bold text-slate-900">
-                        {t.tuyen.benDi} → {t.tuyen.benDen}
-                      </span>
-                      <StatusBadge label={formatVehicleType(t.xe.loaiXe)} tone="neutral" />
-                      <span className="text-xs font-mono text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
-                        {t.xe.bienSo}
-                      </span>
-                    </div>
+          {trips.map((t) => (
+            <div
+              key={t.maChuyen}
+              className="bg-white rounded-xl border border-[#E6E2D8] p-6 hover:border-[#B58A4A] transition-colors"
+            >
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+                <div className="space-y-3.5 flex-1">
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <span className="text-xs font-semibold uppercase tracking-widest text-[#9A7136]">
+                      {t.tuyen.maTuyenCode}
+                    </span>
+                    <span className="text-stone-300">|</span>
+                    <span className="font-semibold text-[#14171F]">
+                      {t.tuyen.benDi} — {t.tuyen.benDen}
+                    </span>
+                    <StatusBadge label={formatVehicleType(t.xe.loaiXe)} tone="neutral" />
+                    <span className="text-xs font-mono text-stone-500">{t.xe.bienSo}</span>
+                  </div>
 
-                    <div className="flex items-center gap-4 text-sm">
-                      <div>
-                        <div className="text-xs text-slate-400 font-medium">Khởi hành</div>
-                        <div className="font-bold text-slate-900 tabular-nums">{formatVietnamDateTime(t.gioKhoiHanh)}</div>
-                      </div>
-                      <div className="flex-1 max-w-[160px] flex flex-col items-center">
-                        <span className="text-[11px] font-semibold text-slate-400">
-                          {formatDuration(t.gioKhoiHanh, t.gioDenDuKien)}
-                        </span>
-                        <div className="w-full h-px bg-gradient-to-r from-blue-300 via-blue-500 to-orange-400 my-1" />
-                        <span className="text-[10px] text-slate-400">Chạy thẳng</span>
-                      </div>
-                      <div>
-                        <div className="text-xs text-slate-400 font-medium">Dự kiến đến</div>
-                        <div className="font-semibold text-slate-700 tabular-nums">{formatVietnamDateTime(t.gioDenDuKien)}</div>
+                  <div className="flex items-center gap-6 text-sm">
+                    <div>
+                      <div className="text-[11px] uppercase tracking-wider text-stone-400">Khởi hành</div>
+                      <div className="font-semibold text-[#14171F] tabular-nums mt-0.5">
+                        {formatVietnamDateTime(t.gioKhoiHanh)}
                       </div>
                     </div>
-
-                    <div className="flex items-center gap-4 flex-wrap text-xs text-slate-500">
-                      <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold">
-                        ● Còn {t.availableSeats}/{t.totalSeats} chỗ trống
+                    <div className="flex-1 max-w-[180px] flex flex-col items-center">
+                      <span className="text-[11px] text-stone-500">
+                        {formatDuration(t.gioKhoiHanh, t.gioDenDuKien)}
                       </span>
-                      <div className="w-24 h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                        <div className="h-full bg-blue-600 rounded-full" style={{ width: `${fillPct}%` }} />
+                      <div className="w-full h-px bg-[#D4AF6A]/60 my-1.5" />
+                      <span className="text-[10px] uppercase tracking-wider text-stone-400">Chạy thẳng</span>
+                    </div>
+                    <div>
+                      <div className="text-[11px] uppercase tracking-wider text-stone-400">Dự kiến đến</div>
+                      <div className="font-medium text-stone-700 tabular-nums mt-0.5">
+                        {formatVietnamDateTime(t.gioDenDuKien)}
                       </div>
-                      <span>Wi-Fi</span>
-                      <span>• Sạc USB</span>
-                      <span>• Nước suối</span>
                     </div>
                   </div>
 
-                  <div className="flex md:flex-col items-center md:items-end justify-between gap-3 md:border-l md:border-slate-100 md:pl-6 min-w-[175px]">
-                    <div className="text-left md:text-right">
-                      <div className="text-[11px] uppercase tracking-wider font-semibold text-slate-400">Giá từ</div>
-                      <div className="text-2xl font-extrabold text-blue-700 tabular-nums">
-                        {t.giaVeTu.toLocaleString('vi-VN')} <span className="text-sm font-bold">đ</span>
-                      </div>
-                    </div>
-                    <Link
-                      to={`/trips/${t.maChuyen}/seats?fromStopId=${encodeURIComponent(fromStopId)}&toStopId=${encodeURIComponent(toStopId)}`}
-                      className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white text-sm font-bold shadow-sm shadow-orange-500/25 transition-all"
-                    >
-                      Chọn ghế →
-                    </Link>
+                  <div className="flex items-center gap-4 text-xs text-stone-500">
+                    <span className="text-emerald-900 font-medium">
+                      Còn {t.availableSeats}/{t.totalSeats} ghế trống
+                    </span>
+                    <span>• Wi-Fi</span>
+                    <span>• Cổng sạc USB</span>
+                    <span>• Nước suối</span>
                   </div>
                 </div>
+
+                <div className="flex md:flex-col items-center md:items-end justify-between gap-3 md:border-l md:border-[#E6E2D8] md:pl-6 min-w-[185px]">
+                  <div className="text-left md:text-right">
+                    <div className="text-[11px] uppercase tracking-widest text-stone-400">Giá vé từ</div>
+                    <div className="font-serif text-2xl font-bold text-[#14171F] tabular-nums mt-0.5">
+                      {t.giaVeTu.toLocaleString('vi-VN')} <span className="text-sm font-sans font-semibold text-[#9A7136]">VNĐ</span>
+                    </div>
+                  </div>
+                  <Link
+                    to={`/trips/${t.maChuyen}/seats?fromStopId=${encodeURIComponent(fromStopId)}&toStopId=${encodeURIComponent(toStopId)}`}
+                    className="inline-flex items-center justify-center px-5 py-2.5 rounded-lg bg-[#14171F] hover:bg-[#B58A4A] text-white text-sm font-medium tracking-wide transition-colors"
+                  >
+                    Chọn ghế
+                  </Link>
+                </div>
               </div>
-            );
-          })}
+            </div>
+          ))}
         </div>
       </section>
     </div>

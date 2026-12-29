@@ -21,41 +21,41 @@ export function CheckoutPage() {
   });
 
   return (
-    <div className="max-w-xl mx-auto px-4 py-10">
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
-        <div className="bg-gradient-to-r from-slate-900 to-blue-900 text-white px-6 py-5">
-          <div className="text-xs font-semibold text-sky-300 uppercase tracking-wider">Bước cuối cùng</div>
-          <h1 className="text-xl font-extrabold mt-1">Thanh toán đơn đặt vé</h1>
-          <div className="text-xs font-mono text-slate-300 mt-1">Mã đơn: {maDatVe}</div>
+    <div className="max-w-xl mx-auto px-4 py-12">
+      <div className="bg-white rounded-xl border border-[#E6E2D8] overflow-hidden">
+        <div className="bg-[#14171F] text-white px-6 py-5 border-b border-[#B58A4A]/30">
+          <div className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#D4AF6A]">Thanh toán</div>
+          <h1 className="font-serif text-2xl font-semibold mt-1">Thanh toán đơn đặt vé</h1>
+          <div className="text-xs font-mono text-stone-400 mt-1">Mã đơn: {maDatVe}</div>
         </div>
         <div className="p-6 space-y-5">
           {errorMsg && (
-            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-medium">
+            <div className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-sm">
               {errorMsg}
             </div>
           )}
 
           <div className="space-y-2.5">
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">
-              Chọn phương thức thanh toán
+            <label className="block text-[11px] font-semibold uppercase tracking-widest text-stone-500">
+              Phương thức thanh toán
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {[
-                { id: 'CHUYEN_KHOAN', title: 'Chuyển khoản / QR', sub: 'VietQR ngân hàng 24/7' },
+                { id: 'CHUYEN_KHOAN', title: 'Chuyển khoản ngân hàng', sub: 'Mã VietQR 24/7' },
                 { id: 'VI_DIEN_TU', title: 'Ví điện tử', sub: 'MoMo / ZaloPay / VNPay' },
               ].map((m) => (
                 <button
                   key={m.id}
                   type="button"
                   onClick={() => setPhuongThuc(m.id as 'CHUYEN_KHOAN' | 'VI_DIEN_TU')}
-                  className={`p-4 rounded-xl border-2 text-left transition-all ${
+                  className={`p-4 rounded-lg border text-left transition-colors ${
                     phuongThuc === m.id
-                      ? 'border-blue-600 bg-blue-50/60'
-                      : 'border-slate-200 hover:border-slate-300 bg-white'
+                      ? 'border-[#B58A4A] bg-[#FAF6EE]'
+                      : 'border-[#E6E2D8] hover:border-stone-400 bg-white'
                   }`}
                 >
-                  <div className="font-bold text-sm text-slate-900">{m.title}</div>
-                  <div className="text-xs text-slate-500 mt-0.5">{m.sub}</div>
+                  <div className="font-semibold text-sm text-[#14171F]">{m.title}</div>
+                  <div className="text-xs text-stone-500 mt-0.5">{m.sub}</div>
                 </button>
               ))}
             </div>
@@ -67,7 +67,7 @@ export function CheckoutPage() {
             onClick={() => checkoutMutation.mutate()}
             disabled={checkoutMutation.isPending}
           >
-            {checkoutMutation.isPending ? 'Đang chuyển tới cổng thanh toán...' : 'Thanh toán ngay →'}
+            {checkoutMutation.isPending ? 'Đang chuyển trang...' : 'Thanh toán ngay'}
           </Button>
         </div>
       </div>

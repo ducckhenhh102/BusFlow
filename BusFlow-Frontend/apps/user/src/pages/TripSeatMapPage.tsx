@@ -82,7 +82,7 @@ export function TripSeatMapPage() {
       setHoldResult(res);
     },
     onError: (err: any) => {
-      setErrorMsg(err?.response?.data?.message || 'Không thể giữ chỗ (vui lòng đăng nhập hành khách trước khi giữ chỗ)');
+      setErrorMsg(err?.response?.data?.message || 'Không thể giữ chỗ. Vui lòng đăng nhập hành khách trước khi chọn ghế.');
     },
   });
 
@@ -94,44 +94,46 @@ export function TripSeatMapPage() {
   const ss = String(secondsLeft % 60).padStart(2, '0');
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E6E2D8] pb-5">
         <div>
-          <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Sơ đồ ghế chuyến xe</h1>
-          <p className="text-sm text-slate-500">Chọn vị trí ghế mong muốn — hệ thống khóa chỗ real-time chống trùng ghế.</p>
+          <div className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#9A7136] mb-1">
+            Chọn vị trí
+          </div>
+          <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-[#14171F]">Sơ đồ ghế chuyến xe</h1>
         </div>
-        <div className="flex items-center gap-4 text-xs font-semibold bg-white px-4 py-2.5 rounded-xl border border-slate-200/80">
-          <span className="inline-flex items-center gap-1.5 text-slate-700">
-            <span className="w-3.5 h-3.5 rounded border-2 border-slate-300 bg-white inline-block" /> Còn trống
+        <div className="flex items-center gap-5 text-xs font-medium bg-white px-4 py-2.5 rounded-lg border border-[#E6E2D8]">
+          <span className="inline-flex items-center gap-2 text-stone-700">
+            <span className="w-3.5 h-3.5 rounded border border-stone-400 bg-white inline-block" /> Còn trống
           </span>
-          <span className="inline-flex items-center gap-1.5 text-blue-700">
-            <span className="w-3.5 h-3.5 rounded bg-blue-600 inline-block" /> Đang chọn
+          <span className="inline-flex items-center gap-2 text-[#14171F]">
+            <span className="w-3.5 h-3.5 rounded bg-[#14171F] border border-[#B58A4A] inline-block" /> Đang chọn
           </span>
-          <span className="inline-flex items-center gap-1.5 text-slate-400">
-            <span className="w-3.5 h-3.5 rounded bg-slate-200 inline-block" /> Đã đặt / Giữ
+          <span className="inline-flex items-center gap-2 text-stone-400">
+            <span className="w-3.5 h-3.5 rounded bg-stone-200 inline-block" /> Đã đặt
           </span>
         </div>
       </div>
 
       {errorMsg && (
-        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-sm font-medium text-rose-700">
+        <div className="p-4 rounded-lg bg-rose-50 border border-rose-200 text-sm font-medium text-rose-800">
           {errorMsg}
         </div>
       )}
 
       {holdResult && (
-        <div className="p-5 rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+        <div className="p-5 rounded-xl bg-[#FAF6EE] border border-[#D4AF6A]/60 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <div className="font-bold text-amber-950 text-base">Đang giữ chỗ thành công</div>
-            <div className="text-sm text-amber-800 mt-0.5">
+            <div className="font-semibold text-[#14171F] text-base">Đang giữ chỗ thành công</div>
+            <div className="text-sm text-stone-600 mt-1">
               Thời gian còn lại:{' '}
-              <span className="font-mono font-extrabold text-orange-700 bg-white px-2 py-0.5 rounded-lg border border-amber-200">
+              <span className="font-mono font-bold text-[#9A7136] bg-white px-2.5 py-0.5 rounded border border-[#E6E2D8]">
                 {mm}:{ss}
               </span>
             </div>
           </div>
           <Button variant="accent" onClick={() => navigate(`/checkout/${holdResult.maDatVe}`)}>
-            Tiếp tục thanh toán →
+            Tiếp tục thanh toán
           </Button>
         </div>
       )}
@@ -139,11 +141,11 @@ export function TripSeatMapPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-5">
           {floors.map(([floorNum, floorSeats]) => (
-            <div key={floorNum} className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
-              <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
-                <span className="font-bold text-sm">Tầng {floorNum}</span>
-                <span className="text-[11px] font-semibold text-slate-300 bg-white/10 px-2.5 py-0.5 rounded-full">
-                  {floorNum === 1 ? 'Khoang lái • Tầng dưới' : 'Tầng trên'}
+            <div key={floorNum} className="bg-white rounded-xl border border-[#E6E2D8] overflow-hidden">
+              <div className="px-5 py-3.5 bg-[#14171F] text-white flex items-center justify-between border-b border-[#B58A4A]/30">
+                <span className="font-semibold text-sm tracking-wide">Tầng {floorNum}</span>
+                <span className="text-[11px] uppercase tracking-widest text-[#D4AF6A]">
+                  {floorNum === 1 ? 'Tầng dưới' : 'Tầng trên'}
                 </span>
               </div>
               <div className="p-5 grid grid-cols-3 sm:grid-cols-4 gap-3">
@@ -156,16 +158,16 @@ export function TripSeatMapPage() {
                       type="button"
                       disabled={isDisabled}
                       onClick={() => toggleSeat(seat.maGhe)}
-                      className={`p-3 rounded-xl border-2 text-center transition-all duration-150 ${
+                      className={`p-3 rounded-lg border text-center transition-all duration-150 ${
                         isDisabled
-                          ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
+                          ? 'bg-stone-100 border-stone-200 text-stone-400 cursor-not-allowed'
                           : isSelected
-                            ? 'bg-blue-600 border-blue-700 text-white shadow-md shadow-blue-600/25 -translate-y-0.5'
-                            : 'bg-white border-slate-200 hover:border-blue-400 hover:bg-blue-50/50 text-slate-800'
+                            ? 'bg-[#14171F] border-[#B58A4A] text-white'
+                            : 'bg-[#FAF9F6] border-[#E6E2D8] hover:border-[#B58A4A] hover:bg-white text-[#14171F]'
                       }`}
                     >
-                      <div className="font-extrabold text-sm">{seat.soGhe}</div>
-                      <div className={`text-[11px] mt-0.5 tabular-nums ${isSelected ? 'text-blue-100' : 'text-slate-500'}`}>
+                      <div className="font-semibold text-sm">{seat.soGhe}</div>
+                      <div className={`text-[11px] mt-0.5 tabular-nums ${isSelected ? 'text-[#D4AF6A]' : 'text-stone-500'}`}>
                         {seat.giaVe.toLocaleString('vi-VN')} đ
                       </div>
                     </button>
@@ -176,24 +178,25 @@ export function TripSeatMapPage() {
           ))}
         </div>
 
-        {/* STICKY SUMMARY SIDEBAR */}
-        <aside className="lg:col-span-4 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm sticky top-24 space-y-4">
-          <h2 className="text-base font-bold text-slate-900 pb-3 border-b border-slate-100">Thông tin đặt chỗ</h2>
-          <div className="space-y-2.5 text-sm">
+        <aside className="lg:col-span-4 bg-white rounded-xl border border-[#E6E2D8] p-6 sticky top-24 space-y-5">
+          <h2 className="font-serif text-lg font-semibold text-[#14171F] pb-3 border-b border-[#E6E2D8]">
+            Chi tiết đặt chỗ
+          </h2>
+          <div className="space-y-3 text-sm">
             <div className="flex justify-between">
-              <span className="text-slate-500">Ghế đã chọn</span>
-              <span className="font-bold text-slate-900">
+              <span className="text-stone-500">Vị trí ghế</span>
+              <span className="font-semibold text-[#14171F]">
                 {selectedSeatObjects.length > 0 ? selectedSeatObjects.map((s) => s.soGhe).join(', ') : 'Chưa chọn'}
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-500">Số lượng</span>
-              <span className="font-semibold text-slate-800">{selectedSeats.length} ghế</span>
+              <span className="text-stone-500">Số lượng</span>
+              <span className="font-medium text-stone-800">{selectedSeats.length} ghế</span>
             </div>
-            <div className="flex justify-between items-baseline pt-3 border-t border-slate-100">
-              <span className="font-semibold text-slate-700">Tổng tạm tính</span>
-              <span className="text-xl font-extrabold text-blue-700 tabular-nums">
-                {totalSelectedFare.toLocaleString('vi-VN')} đ
+            <div className="flex justify-between items-baseline pt-4 border-t border-[#E6E2D8]">
+              <span className="font-medium text-stone-700">Tổng thanh toán</span>
+              <span className="font-serif text-2xl font-bold text-[#14171F] tabular-nums">
+                {totalSelectedFare.toLocaleString('vi-VN')} <span className="text-xs font-sans text-[#9A7136]">VNĐ</span>
               </span>
             </div>
           </div>
@@ -206,9 +209,6 @@ export function TripSeatMapPage() {
           >
             Giữ chỗ ({selectedSeats.length} ghế)
           </Button>
-          <p className="text-[11px] text-slate-400 text-center">
-            Ghế sẽ được giữ an toàn trong 10 phút để bạn hoàn tất thanh toán.
-          </p>
         </aside>
       </div>
     </div>
