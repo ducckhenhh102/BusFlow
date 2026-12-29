@@ -555,6 +555,7 @@ model HoanTien {
   maYeuCau         String?           @map("ma_yeu_cau") @db.Uuid
   maThanhToan      String            @map("ma_thanh_toan") @db.Uuid
   loaiHoan         LoaiHoanTien      @map("loai_hoan")
+  maYeuCauHoan     String?           @unique @map("ma_yeu_cau_hoan") @db.VarChar(128)
   maGiaoDichHoan   String?           @unique @map("ma_giao_dich_hoan") @db.VarChar(128)
   soTien           Decimal           @map("so_tien") @db.Decimal(12, 2)
   trangThai        TrangThaiHoanTien @default(CHO_HOAN) @map("trang_thai")

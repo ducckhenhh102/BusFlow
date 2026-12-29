@@ -2,8 +2,10 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import {
   KenhBan,
@@ -29,7 +31,10 @@ import { expireStaleHoldsInTx } from '../../queues/hold-expiry.cron';
 import { SeatEventsGateway } from '../../realtime/seat-events.gateway';
 import { activeSeatDetailWhere } from '../booking/booking.service';
 import { SeatLockService } from '../booking/seat-lock.service';
-import { MockSandboxPaymentAdapter } from '../payments/mock-sandbox.adapter';
+import {
+  PAYMENT_GATEWAY_ADAPTER,
+  PaymentGatewayAdapter,
+} from '../payments/payment-gateway.adapter';
 import { AuditService } from '../rbac/audit.service';
 import { JwtPayload } from '../rbac/perms';
 import {
@@ -46,7 +51,7 @@ export class AfterSalesService {
     private readonly prisma: PrismaService,
     private readonly seatLock: SeatLockService,
     private readonly seatEvents: SeatEventsGateway,
-    private readonly paymentAdapter: MockSandboxPaymentAdapter,
+    @Inject(PAYMENT_GATEWAY_ADAPTER) private readonly paymentAdapter: PaymentGatewayAdapter,
     private readonly rabbitMq: RabbitMqService,
     private readonly audit: AuditService,
   ) {}
@@ -181,12 +186,25 @@ export class AfterSalesService {
 
       let hoanTien = null;
       if (paidPayment && refundAmount > 0) {
+        await tx.$executeRaw`SELECT ma_thanh_toan FROM thanh_toan WHERE ma_thanh_toan = ${paidPayment.maThanhToan}::uuid FOR UPDATE`;
+        const priorRefunds = await tx.hoanTien.findMany({
+          where: {
+            maThanhToan: paidPayment.maThanhToan,
+            trangThai: { in: [TrangThaiHoanTien.CHO_HOAN, TrangThaiHoanTien.THANH_CONG] },
+          },
+          select: { soTien: true },
+        });
+        const totalCommitted = priorRefunds.reduce((s, r) => s + Number(r.soTien), 0);
+        if (totalCommitted + refundAmount > Number(paidPayment.soTien)) {
+          throw new ConflictException('Tổng số tiền hoàn vượt quá số tiền thanh toán gốc');
+        }
         hoanTien = await tx.hoanTien.create({
           data: {
             maDatVe: datVe.maDatVe,
             maYeuCau: yeuCau.maYeuCau,
             maThanhToan: paidPayment.maThanhToan,
             loaiHoan: LoaiHoanTien.HUY_VE,
+            maYeuCauHoan: `req:${yeuCau.maYeuCau}`,
             soTien: refundAmount,
             trangThai: TrangThaiHoanTien.CHO_HOAN,
           },
@@ -205,19 +223,33 @@ export class AfterSalesService {
 
     let finalHoanTien = txRes.hoanTien;
     if (finalHoanTien && paidPayment) {
-      const gw = await this.paymentAdapter.requestRefund({
-        maGiaoDich: paidPayment.maGiaoDich,
-        soTien: refundAmount,
-        lyDo: dto.lyDo,
-      });
-      finalHoanTien = await this.prisma.hoanTien.update({
-        where: { maHoanTien: finalHoanTien.maHoanTien },
-        data: {
-          maGiaoDichHoan: gw.status === 'LOI' ? null : gw.maGiaoDichHoan,
-          trangThai: gw.status as TrangThaiHoanTien,
-          lyDoLoi: gw.status === 'LOI' ? 'Cổng thanh toán từ chối hoặc lỗi mạng khi hoàn tiền' : null,
-        },
-      });
+      try {
+        const gw = await this.paymentAdapter.requestRefund({
+          maGiaoDich: paidPayment.maGiaoDich,
+          soTien: refundAmount,
+          lyDo: dto.lyDo,
+          idempotencyKey: finalHoanTien.maYeuCauHoan ?? `req:${txRes.yeuCau.maYeuCau}`,
+        });
+        await this.prisma.hoanTien.updateMany({
+          where: { maHoanTien: finalHoanTien.maHoanTien, trangThai: TrangThaiHoanTien.CHO_HOAN },
+          data: {
+            maGiaoDichHoan: gw.status === 'LOI' ? null : gw.maGiaoDichHoan,
+            trangThai: gw.status as TrangThaiHoanTien,
+            lyDoLoi: gw.status === 'LOI' ? 'Cổng thanh toán từ chối hoặc lỗi mạng khi hoàn tiền' : null,
+          },
+        });
+        finalHoanTien = await this.prisma.hoanTien.findUniqueOrThrow({
+          where: { maHoanTien: finalHoanTien.maHoanTien },
+        });
+      } catch (err) {
+        await this.prisma.hoanTien.updateMany({
+          where: { maHoanTien: finalHoanTien.maHoanTien, trangThai: TrangThaiHoanTien.CHO_HOAN },
+          data: { lyDoLoi: `TIMEOUT_OR_UNKNOWN: ${(err as Error).message}` },
+        });
+        finalHoanTien = await this.prisma.hoanTien.findUniqueOrThrow({
+          where: { maHoanTien: finalHoanTien.maHoanTien },
+        });
+      }
     }
 
     await this.rabbitMq
@@ -497,13 +529,27 @@ export class AfterSalesService {
         let hoanTien = null;
         const paidPayment = ve.chiTiet.datVe.thanhToans[0];
         if (netDiff < 0 && paidPayment) {
+          const diffAmount = Math.abs(netDiff);
+          await tx.$executeRaw`SELECT ma_thanh_toan FROM thanh_toan WHERE ma_thanh_toan = ${paidPayment.maThanhToan}::uuid FOR UPDATE`;
+          const priorRefunds = await tx.hoanTien.findMany({
+            where: {
+              maThanhToan: paidPayment.maThanhToan,
+              trangThai: { in: [TrangThaiHoanTien.CHO_HOAN, TrangThaiHoanTien.THANH_CONG] },
+            },
+            select: { soTien: true },
+          });
+          const totalCommitted = priorRefunds.reduce((s, r) => s + Number(r.soTien), 0);
+          if (totalCommitted + diffAmount > Number(paidPayment.soTien)) {
+            throw new ConflictException('Tổng số tiền hoàn vượt quá số tiền thanh toán gốc');
+          }
           hoanTien = await tx.hoanTien.create({
             data: {
               maDatVe: ve.chiTiet.datVe.maDatVe,
               maYeuCau: yeuCau.maYeuCau,
               maThanhToan: paidPayment.maThanhToan,
               loaiHoan: LoaiHoanTien.DOI_CHUYEN_CHENH_LECH,
-              soTien: Math.abs(netDiff),
+              maYeuCauHoan: `req:${yeuCau.maYeuCau}`,
+              soTien: diffAmount,
               trangThai: TrangThaiHoanTien.CHO_HOAN,
             },
           });
@@ -538,19 +584,33 @@ export class AfterSalesService {
 
       let finalHoanTien = swapRes.hoanTien;
       if (finalHoanTien && swapRes.paidPayment) {
-        const gw = await this.paymentAdapter.requestRefund({
-          maGiaoDich: swapRes.paidPayment.maGiaoDich,
-          soTien: Number(finalHoanTien.soTien),
-          lyDo: 'Hoàn chênh lệch đổi chuyến',
-        });
-        finalHoanTien = await this.prisma.hoanTien.update({
-          where: { maHoanTien: finalHoanTien.maHoanTien },
-          data: {
-            maGiaoDichHoan: gw.status === 'LOI' ? null : gw.maGiaoDichHoan,
-            trangThai: gw.status as TrangThaiHoanTien,
-            lyDoLoi: gw.status === 'LOI' ? 'Lỗi hoàn chênh lệch qua cổng thanh toán' : null,
-          },
-        });
+        try {
+          const gw = await this.paymentAdapter.requestRefund({
+            maGiaoDich: swapRes.paidPayment.maGiaoDich,
+            soTien: Number(finalHoanTien.soTien),
+            lyDo: 'Hoàn chênh lệch đổi chuyến',
+            idempotencyKey: finalHoanTien.maYeuCauHoan ?? `req:${swapRes.yeuCau.maYeuCau}`,
+          });
+          await this.prisma.hoanTien.updateMany({
+            where: { maHoanTien: finalHoanTien.maHoanTien, trangThai: TrangThaiHoanTien.CHO_HOAN },
+            data: {
+              maGiaoDichHoan: gw.status === 'LOI' ? null : gw.maGiaoDichHoan,
+              trangThai: gw.status as TrangThaiHoanTien,
+              lyDoLoi: gw.status === 'LOI' ? 'Lỗi hoàn chênh lệch qua cổng thanh toán' : null,
+            },
+          });
+          finalHoanTien = await this.prisma.hoanTien.findUniqueOrThrow({
+            where: { maHoanTien: finalHoanTien.maHoanTien },
+          });
+        } catch (err) {
+          await this.prisma.hoanTien.updateMany({
+            where: { maHoanTien: finalHoanTien.maHoanTien, trangThai: TrangThaiHoanTien.CHO_HOAN },
+            data: { lyDoLoi: `TIMEOUT_OR_UNKNOWN: ${(err as Error).message}` },
+          });
+          finalHoanTien = await this.prisma.hoanTien.findUniqueOrThrow({
+            where: { maHoanTien: finalHoanTien.maHoanTien },
+          });
+        }
       }
 
       return { yeuCau: swapRes.yeuCau, veMoi: swapRes.veMoi, hoanTien: finalHoanTien };
@@ -613,33 +673,107 @@ export class AfterSalesService {
   }
 
   async retryRefund(maHoanTien: string, actorId: string) {
-    const ht = await this.prisma.hoanTien.findUnique({
-      where: { maHoanTien },
-      include: { thanhToan: true },
+    // QA-027: Atomic claim / status inquiry recovery for retryRefund
+    const claim = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT ma_hoan_tien FROM hoan_tien WHERE ma_hoan_tien = ${maHoanTien}::uuid FOR UPDATE`;
+      const ht = await tx.hoanTien.findUnique({
+        where: { maHoanTien },
+        include: { thanhToan: true },
+      });
+      if (!ht) throw new NotFoundException('Không tìm thấy bản ghi hoàn tiền');
+      if (ht.trangThai === TrangThaiHoanTien.THANH_CONG) {
+        return { mode: 'ALREADY_DONE' as const, ht };
+      }
+
+      const idempotencyKey = ht.maYeuCauHoan ?? `retry:${ht.maHoanTien}`;
+      if (ht.trangThai === TrangThaiHoanTien.CHO_HOAN) {
+        if (ht.lyDoLoi?.startsWith('TIMEOUT_OR_UNKNOWN:')) {
+          return { mode: 'INQUIRE_OR_RECONCILE' as const, ht, idempotencyKey };
+        }
+        throw new ConflictException('Yêu cầu hoàn tiền đang được xử lý bởi tiến trình khác');
+      }
+
+      // Transition LOI -> CHO_HOAN atomically, reusing the exact same idempotencyKey
+      const updated = await tx.hoanTien.updateMany({
+        where: { maHoanTien, trangThai: TrangThaiHoanTien.LOI },
+        data: {
+          trangThai: TrangThaiHoanTien.CHO_HOAN,
+          maYeuCauHoan: idempotencyKey,
+          lyDoLoi: null,
+        },
+      });
+      if (updated.count !== 1) {
+        throw new ConflictException('Yêu cầu hoàn tiền đã được luồng khác tiếp nhận');
+      }
+      return { mode: 'EXECUTE_RETRY' as const, ht, idempotencyKey };
     });
-    if (!ht) throw new NotFoundException('Không tìm thấy bản ghi hoàn tiền');
-    if (ht.trangThai === TrangThaiHoanTien.THANH_CONG) {
-      return ht;
+
+    if (claim.mode === 'ALREADY_DONE') {
+      return claim.ht;
     }
-    const gw = await this.paymentAdapter.requestRefund({
-      maGiaoDich: ht.thanhToan.maGiaoDich,
-      soTien: Number(ht.soTien),
-      lyDo: 'Retry hoàn tiền kế toán',
-    });
-    const updated = await this.prisma.hoanTien.update({
-      where: { maHoanTien },
+
+    if (claim.mode === 'INQUIRE_OR_RECONCILE') {
+      const prior = this.paymentAdapter.inquireRefundStatus
+        ? await this.paymentAdapter.inquireRefundStatus(claim.idempotencyKey)
+        : null;
+      if (prior && prior.status === 'THANH_CONG') {
+        await this.prisma.hoanTien.updateMany({
+          where: { maHoanTien, trangThai: TrangThaiHoanTien.CHO_HOAN },
+          data: {
+            maGiaoDichHoan: prior.maGiaoDichHoan,
+            trangThai: TrangThaiHoanTien.THANH_CONG,
+            lyDoLoi: null,
+          },
+        });
+        const reconciled = await this.prisma.hoanTien.findUniqueOrThrow({ where: { maHoanTien } });
+        await this.audit.record({
+          maNguoiDung: actorId,
+          hanhDong: 'RECONCILE_TIMEOUT_REFUND',
+          doiTuong: 'HoanTien',
+          maDoiTuong: maHoanTien,
+          duLieuMoi: { idempotencyKey: claim.idempotencyKey, trangThai: reconciled.trangThai },
+        });
+        return reconciled;
+      }
+      throw new ConflictException(
+        'Giao dịch hoàn tiền trước đó bị timeout và chưa xác minh được kết quả từ cổng thanh toán; không tự động gửi lệnh trùng',
+      );
+    }
+
+    let gw: Awaited<ReturnType<PaymentGatewayAdapter['requestRefund']>>;
+    try {
+      gw = await this.paymentAdapter.requestRefund({
+        maGiaoDich: claim.ht.thanhToan.maGiaoDich,
+        soTien: Number(claim.ht.soTien),
+        lyDo: 'Retry hoàn tiền kế toán',
+        idempotencyKey: claim.idempotencyKey,
+      });
+    } catch (err) {
+      await this.prisma.hoanTien.updateMany({
+        where: { maHoanTien, trangThai: TrangThaiHoanTien.CHO_HOAN },
+        data: { lyDoLoi: `TIMEOUT_OR_UNKNOWN: ${(err as Error).message}` },
+      });
+      if (err instanceof ServiceUnavailableException) throw err;
+      throw new ServiceUnavailableException(
+        'Retry hoàn tiền gặp timeout; bản ghi giữ ở trạng thái CHO_HOAN để đối soát',
+      );
+    }
+
+    await this.prisma.hoanTien.updateMany({
+      where: { maHoanTien, trangThai: TrangThaiHoanTien.CHO_HOAN },
       data: {
         maGiaoDichHoan: gw.status === 'LOI' ? null : gw.maGiaoDichHoan,
         trangThai: gw.status as TrangThaiHoanTien,
         lyDoLoi: gw.status === 'LOI' ? 'Retry hoàn tiền thất bại' : null,
       },
     });
+    const updated = await this.prisma.hoanTien.findUniqueOrThrow({ where: { maHoanTien } });
     await this.audit.record({
       maNguoiDung: actorId,
       hanhDong: 'RETRY_REFUND',
       doiTuong: 'HoanTien',
       maDoiTuong: maHoanTien,
-      duLieuMoi: { trangThai: updated.trangThai },
+      duLieuMoi: { idempotencyKey: claim.idempotencyKey, trangThai: updated.trangThai },
     });
     return updated;
   }
