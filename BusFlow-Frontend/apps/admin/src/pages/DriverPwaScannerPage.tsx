@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { apiClient, Button, formatVietnamDateTime } from '@busflow/ui';
+import { Camera, CameraOff, CheckCircle2, QrCode, XCircle } from 'lucide-react';
+import jsQR from 'jsqr';
+import { apiClient, Button, StatusBadge, formatVietnamDateTime } from '@busflow/ui';
 
 interface ScanResult {
   ketQua: 'HOP_LE' | 'DA_SU_DUNG' | 'SAI_CHUYEN' | 'CHUA_THANH_TOAN' | 'DA_HUY' | 'KHONG_HOP_LE';
@@ -20,6 +22,15 @@ export function DriverPwaScannerPage() {
   const [qrInput, setQrInput] = useState('');
   const [scanResult, setScanResult] = useState<ScanResult | null>(null);
   const [offlineError, setOfflineError] = useState('');
+
+  // Camera scanner state
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraError, setCameraError] = useState('');
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const timerRef = useRef<number | null>(null);
+  const lastScannedRef = useRef<{ code: string; at: number }>({ code: '', at: 0 });
 
   const { data: trips = [] } = useQuery<any[]>({
     queryKey: ['driver-my-trips'],
@@ -57,6 +68,92 @@ export function DriverPwaScannerPage() {
     },
   });
 
+  const stopCamera = useCallback(() => {
+    if (timerRef.current !== null) {
+      window.clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setCameraOpen(false);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      stopCamera();
+    };
+  }, [stopCamera]);
+
+  const startCamera = async () => {
+    setCameraError('');
+    if (!activeTripId) {
+      setCameraError('Vui lòng chọn chuyến xe trước khi mở camera.');
+      return;
+    }
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      setCameraError('Trình duyệt không hỗ trợ camera (cần truy cập qua HTTPS hoặc localhost).');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false,
+      });
+      streamRef.current = stream;
+      setCameraOpen(true);
+
+      // Attach stream after video element renders
+      setTimeout(() => {
+        const video = videoRef.current;
+        if (!video) return;
+        video.srcObject = stream;
+        video.play().catch(() => undefined);
+
+        timerRef.current = window.setInterval(() => {
+          const v = videoRef.current;
+          const canvas = canvasRef.current;
+          if (!v || !canvas || v.readyState < 2 || v.videoWidth === 0 || v.videoHeight === 0) return;
+
+          canvas.width = v.videoWidth;
+          canvas.height = v.videoHeight;
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          if (!ctx) return;
+
+          ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+          const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const decoded = jsQR(imageData.data, imageData.width, imageData.height, {
+            inversionAttempts: 'dontInvert',
+          });
+
+          if (decoded?.data) {
+            const code = decoded.data.trim();
+            const now = Date.now();
+            if (code && (code !== lastScannedRef.current.code || now - lastScannedRef.current.at > 3000)) {
+              lastScannedRef.current = { code, at: now };
+              setQrInput(code);
+              stopCamera();
+              scanMutation.mutate(code);
+            }
+          }
+        }, 220);
+      }, 60);
+    } catch (err: any) {
+      stopCamera();
+      if (err?.name === 'NotAllowedError') {
+        setCameraError('Bạn đã từ chối quyền truy cập Camera. Vui lòng cho phép quyền Camera trên trình duyệt.');
+      } else if (err?.name === 'NotFoundError') {
+        setCameraError('Không tìm thấy thiết bị Camera trên máy.');
+      } else {
+        setCameraError('Không thể mở Camera. Hãy đảm bảo trang đang mở bằng HTTPS hoặc localhost.');
+      }
+    }
+  };
+
   const departMutation = useMutation({
     mutationFn: async () => apiClient.post(`/api/v1/boarding/trips/${activeTripId}/depart`),
     onSuccess: () => refetchManifest(),
@@ -75,27 +172,83 @@ export function DriverPwaScannerPage() {
   };
 
   return (
-    <div className="max-w-xl mx-auto space-y-4">
-      <div className="bg-white rounded-xl border p-4 space-y-3">
-        <h2 className="text-lg font-bold text-slate-900">Soát vé QR (Driver PWA — Online Only)</h2>
+    <div className="max-w-xl mx-auto space-y-5">
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 sm:p-6 space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <span className="w-9 h-9 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+              <QrCode className="w-5 h-5" />
+            </span>
+            <div>
+              <h2 className="text-base font-bold text-slate-900">Soát vé QR (Driver PWA — Online Only)</h2>
+              <p className="text-xs text-slate-500">Mở camera quét trực tiếp thẻ vé điện tử hoặc nhập mã QR</p>
+            </div>
+          </div>
+        </div>
+
         <select
           aria-label="Chọn chuyến xe"
-          className="w-full border rounded px-3 py-2 text-sm"
+          className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-medium bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
           value={activeTripId}
           onChange={(e) => setSelectedTripId(e.target.value)}
         >
-          {trips.map((t) => (
-            <option key={t.maChuyen} value={t.maChuyen}>
-              {t.tuyen?.maTuyenCode || t.maChuyen} — {t.gioKhoiHanh ? formatVietnamDateTime(t.gioKhoiHanh) : ''} ({t.trangThai})
-            </option>
-          ))}
+          {trips.length === 0 ? (
+            <option value="">Chưa có chuyến xe nào đang mở bán / sẵn sàng</option>
+          ) : (
+            trips.map((t) => (
+              <option key={t.maChuyen} value={t.maChuyen}>
+                {t.tuyen?.maTuyenCode || t.maChuyen} — {t.gioKhoiHanh ? formatVietnamDateTime(t.gioKhoiHanh) : ''} ({t.trangThai})
+              </option>
+            ))
+          )}
         </select>
 
+        {/* CAMERA QR SCANNER CONTROLS */}
+        <div className="space-y-3">
+          {!cameraOpen ? (
+            <button
+              type="button"
+              onClick={startCamera}
+              disabled={!activeTripId}
+              className="w-full py-3 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white text-sm font-semibold flex items-center justify-center gap-2 shadow-xs transition-colors"
+            >
+              <Camera className="w-4 h-4" />
+              Mở Camera quét mã QR vé
+            </button>
+          ) : (
+            <div className="space-y-2.5">
+              <div className="relative rounded-2xl overflow-hidden bg-slate-900 aspect-[4/3] border border-slate-200">
+                <video ref={videoRef} playsInline muted autoPlay className="w-full h-full object-cover" />
+                <canvas ref={canvasRef} className="hidden" />
+                {/* Targeting viewfinder */}
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                  <div className="w-48 h-48 rounded-2xl border-2 border-sky-400 shadow-[0_0_0_9999px_rgba(15,23,42,0.45)]" />
+                </div>
+                <div className="pointer-events-none absolute bottom-3 inset-x-0 text-center">
+                  <span className="px-3 py-1 rounded-full bg-slate-900/75 text-white text-xs font-medium">
+                    Đưa mã QR vé vào khung xanh để tự động soát vé
+                  </span>
+                </div>
+              </div>
+              <Button variant="secondary" className="w-full py-2 text-xs" onClick={stopCamera}>
+                <CameraOff className="w-4 h-4" /> Tắt Camera
+              </Button>
+            </div>
+          )}
+
+          {cameraError && (
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-medium text-amber-800">
+              {cameraError}
+            </div>
+          )}
+        </div>
+
+        {/* MANUAL / HANDHELD SCANNER INPUT */}
         <form onSubmit={handleScanSubmit} className="flex gap-2">
           <input
             aria-label="Mã QR vé"
-            placeholder="Quét hoặc nhập mã QR (BF....)"
-            className="flex-1 border rounded px-3 py-2 text-sm font-mono"
+            placeholder="Quét hoặc dán mã QR (BF....)"
+            className="flex-1 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-mono bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
             value={qrInput}
             onChange={(e) => setQrInput(e.target.value)}
           />
@@ -105,7 +258,7 @@ export function DriverPwaScannerPage() {
         </form>
 
         {offlineError && (
-          <div role="alert" className="p-3 rounded-lg bg-red-100 border border-red-300 text-red-800 text-sm font-semibold">
+          <div role="alert" className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-semibold">
             {offlineError}
           </div>
         )}
@@ -113,36 +266,43 @@ export function DriverPwaScannerPage() {
         {scanResult && (
           <div
             role="status"
-            className={`p-4 rounded-lg border text-sm ${
+            className={`p-4 rounded-xl border text-sm flex items-start gap-3 ${
               scanResult.ketQua === 'HOP_LE'
-                ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
-                : 'bg-red-50 border-red-300 text-red-900'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                : 'bg-rose-50 border-rose-200 text-rose-900'
             }`}
           >
-            <div className="font-bold text-base">
-              {scanResult.ketQua === 'HOP_LE'
-                ? 'Vé hợp lệ'
-                : scanResult.ketQua === 'DA_SU_DUNG'
-                  ? 'Vé đã được sử dụng'
-                  : scanResult.ketQua === 'SAI_CHUYEN'
-                    ? 'Sai chuyến xe'
-                    : scanResult.ketQua === 'DA_HUY'
-                      ? 'Vé đã bị hủy / đã đổi'
-                      : 'Mã QR không hợp lệ'}
-            </div>
-            {scanResult.ve && (
-              <div className="mt-1 space-y-0.5 text-xs">
-                {scanResult.ve.soGhe && <div>Ghế: <strong>{scanResult.ve.soGhe}</strong></div>}
-                {scanResult.ve.hoTen && <div>Hành khách: {scanResult.ve.hoTen}</div>}
-                {scanResult.ve.tramLen && <div>Đón/Trả: {scanResult.ve.tramLen} → {scanResult.ve.tramXuong}</div>}
-                {scanResult.ve.daQuetLuc && <div>Đã quét lúc: {formatVietnamDateTime(scanResult.ve.daQuetLuc)}</div>}
-              </div>
+            {scanResult.ketQua === 'HOP_LE' ? (
+              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+            ) : (
+              <XCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
             )}
+            <div className="min-w-0 flex-1">
+              <div className="font-bold text-base">
+                {scanResult.ketQua === 'HOP_LE'
+                  ? 'Vé hợp lệ'
+                  : scanResult.ketQua === 'DA_SU_DUNG'
+                    ? 'Vé đã được sử dụng'
+                    : scanResult.ketQua === 'SAI_CHUYEN'
+                      ? 'Sai chuyến xe'
+                      : scanResult.ketQua === 'DA_HUY'
+                        ? 'Vé đã bị hủy / đã đổi'
+                        : 'Mã QR không hợp lệ'}
+              </div>
+              {scanResult.ve && (
+                <div className="mt-1 space-y-0.5 text-xs">
+                  {scanResult.ve.soGhe && <div>Ghế: <strong>{scanResult.ve.soGhe}</strong></div>}
+                  {scanResult.ve.hoTen && <div>Hành khách: {scanResult.ve.hoTen}</div>}
+                  {scanResult.ve.tramLen && <div>Đón/Trả: {scanResult.ve.tramLen} → {scanResult.ve.tramXuong}</div>}
+                  {scanResult.ve.daQuetLuc && <div>Đã quét lúc: {formatVietnamDateTime(scanResult.ve.daQuetLuc)}</div>}
+                </div>
+              )}
+            </div>
           </div>
         )}
 
         {activeTripId && (
-          <div className="flex gap-2 pt-2">
+          <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
             <Button variant="secondary" onClick={() => departMutation.mutate()} disabled={departMutation.isPending}>
               Bắt đầu khởi hành
             </Button>
@@ -154,21 +314,30 @@ export function DriverPwaScannerPage() {
       </div>
 
       {manifest && (
-        <div className="bg-white rounded-xl border p-4 space-y-2">
-          <div className="font-semibold text-slate-900 text-sm">
-            Danh sách hành khách ({manifest.daLenXe}/{manifest.tongHanhKhach} đã lên xe)
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between">
+            <div className="font-semibold text-slate-900 text-sm">
+              Danh sách hành khách ({manifest.daLenXe}/{manifest.tongHanhKhach} đã lên xe)
+            </div>
+            <StatusBadge label={manifest.trangThai || 'MO_BAN'} tone="neutral" />
           </div>
-          <div className="divide-y text-xs">
-            {(manifest.passengers ?? []).map((p: any, idx: number) => (
-              <div key={p.maVe || idx} className="py-2 flex items-center justify-between">
-                <div>
-                  <span className="font-bold">{p.soGhe}</span> — {p.hoTen} ({p.tramLen} → {p.tramXuong})
+          <div className="divide-y divide-slate-100 text-xs">
+            {(manifest.passengers ?? []).length === 0 ? (
+              <div className="px-5 py-6 text-center text-slate-500">Chưa có hành khách nào đặt vé trên chuyến này.</div>
+            ) : (
+              (manifest.passengers ?? []).map((p: any, idx: number) => (
+                <div key={p.maVe || idx} className="px-5 py-3 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="font-bold text-slate-900">{p.soGhe}</span> — {p.hoTen}{' '}
+                    <span className="text-slate-500">({p.tramLen} → {p.tramXuong})</span>
+                  </div>
+                  <StatusBadge
+                    label={p.trangThai === 'DA_LEN_XE' ? 'Đã lên xe' : 'Chưa lên xe'}
+                    tone={p.trangThai === 'DA_LEN_XE' ? 'success' : 'neutral'}
+                  />
                 </div>
-                <span className={p.trangThai === 'DA_LEN_XE' ? 'text-emerald-700 font-semibold' : 'text-slate-500'}>
-                  {p.trangThai}
-                </span>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
       )}
