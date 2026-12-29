@@ -3,6 +3,7 @@ import { createHmac, randomUUID, timingSafeEqual } from 'crypto';
 import {
   CheckoutInput,
   CheckoutResult,
+  NormalizedWebhookOutcome,
   PaymentGatewayAdapter,
   RefundInput,
   RefundResult,
@@ -38,6 +39,38 @@ export class MockSandboxPaymentAdapter implements PaymentGatewayAdapter {
     const a = Buffer.from(signature, 'utf8');
     const b = Buffer.from(expected, 'utf8');
     return a.length === b.length && timingSafeEqual(a, b);
+  }
+
+  /**
+   * Normalizes SANDBOX webhook statuses into domain payment outcomes.
+   * Sandbox-only legacy convention: when `trangThai` is strictly omitted (`undefined`),
+   * SANDBOX treats the callback as `'THANH_CONG'` for compatibility with existing sandbox clients.
+   * Any explicit non-empty/empty unrecognized value returns `null` and MUST be rejected by PaymentsService.
+   */
+  parseWebhookOutcome(payload: Record<string, unknown>): NormalizedWebhookOutcome | null {
+    const raw = payload.trangThai;
+    if (raw === undefined) {
+      return 'THANH_CONG';
+    }
+    if (typeof raw !== 'string') {
+      return null;
+    }
+    const normalized = raw.trim().toUpperCase();
+    if (normalized === 'THANH_CONG' || normalized === 'SUCCESS' || normalized === 'PAID') {
+      return 'THANH_CONG';
+    }
+    if (
+      normalized === 'THAT_BAI' ||
+      normalized === 'FAILED' ||
+      normalized === 'CANCELLED' ||
+      normalized === 'HUY'
+    ) {
+      return 'THAT_BAI';
+    }
+    if (normalized === 'CHO_XU_LY' || normalized === 'PENDING') {
+      return 'CHO_XU_LY';
+    }
+    return null;
   }
 
   async requestRefund(input: RefundInput): Promise<RefundResult> {

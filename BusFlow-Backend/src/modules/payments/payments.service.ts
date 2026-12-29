@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
   UnauthorizedException,
@@ -15,14 +16,23 @@ import {
   TrangThaiYeuCauDoiHuy,
 } from '@prisma/client';
 import { randomBytes, randomUUID } from 'crypto';
+import { z } from 'zod';
 import { PrismaService } from '../../config/db';
 import { RabbitMqService } from '../../config/rabbitmq';
 import { signTicketQr } from '../../lib/qr';
+import { busflowPaymentWebhooksTotal } from '../../observability/metrics';
 import { SeatEventsGateway } from '../../realtime/seat-events.gateway';
 import { SeatLockService } from '../booking/seat-lock.service';
 import { TicketPdfService } from '../tickets/ticket-pdf.service';
 import { MockSandboxPaymentAdapter } from './mock-sandbox.adapter';
-import { CreateCheckoutDto, PaymentWebhookDto } from './payments.dto';
+import { CreateCheckoutDto } from './payments.dto';
+
+const webhookPayloadSchema = z.object({
+  maDatVe: z.string().uuid('maDatVe phải là UUID hợp lệ'),
+  maGiaoDich: z.string().trim().min(1, 'maGiaoDich không được để trống').max(128),
+  soTien: z.number().finite().positive('soTien phải là số dương'),
+  trangThai: z.string().optional(),
+});
 
 @Injectable()
 export class PaymentsService {
@@ -48,23 +58,60 @@ export class PaymentsService {
     });
   }
 
+  private async refundReservedPointsIfNeeded(
+    tx: Prisma.TransactionClient,
+    datVe: { maDatVe: string; maKhachHang: string; diemSuDung: number },
+  ) {
+    if (datVe.diemSuDung <= 0) return;
+    const redeemKey = `redeem:${datVe.maDatVe}`;
+    const refundKey = `refund-redeem:${datVe.maDatVe}`;
+    const [redeemed, refunded] = await Promise.all([
+      tx.lichSuDiemThuong.findUnique({ where: { maSuKien: redeemKey } }),
+      tx.lichSuDiemThuong.findUnique({ where: { maSuKien: refundKey } }),
+    ]);
+    if (!redeemed || refunded) return;
+
+    await tx.$executeRaw`SELECT ma_khach_hang FROM khach_hang WHERE ma_khach_hang = ${datVe.maKhachHang}::uuid FOR UPDATE`;
+    await tx.khachHang.update({
+      where: { maKhachHang: datVe.maKhachHang },
+      data: { tongDiem: { increment: datVe.diemSuDung } },
+    });
+    await tx.lichSuDiemThuong.create({
+      data: {
+        maKhachHang: datVe.maKhachHang,
+        maDatVe: datVe.maDatVe,
+        loaiBienDong: LoaiBienDongDiem.DIEU_CHINH_HUY,
+        soDiem: datVe.diemSuDung,
+        maSuKien: refundKey,
+      },
+    });
+  }
+
   async handleWebhook(provider: string, rawPayload: Record<string, unknown>, signature: string) {
     if (provider.toUpperCase() !== 'SANDBOX') {
       throw new BadRequestException(`Unsupported payment provider: ${provider}`);
     }
+    if (!rawPayload || typeof rawPayload !== 'object' || Array.isArray(rawPayload)) {
+      throw new BadRequestException('Payload webhook không hợp lệ');
+    }
     if (!this.adapter.verifyWebhookSignature(rawPayload, signature)) {
+      busflowPaymentWebhooksTotal.inc({ status: 'invalid_signature' });
       throw new UnauthorizedException('Chữ ký webhook không hợp lệ');
     }
 
-    const dto = rawPayload as unknown as PaymentWebhookDto;
-    const existing = await this.prisma.thanhToan.findUnique({
-      where: { maGiaoDich: dto.maGiaoDich },
-    });
-    if (
-      existing &&
-      (existing.trangThai === TrangThaiThanhToan.THANH_CONG || existing.trangThai === TrangThaiThanhToan.DOI_SOAT)
-    ) {
-      return { idempotent: true, status: existing.trangThai };
+    const parsed = webhookPayloadSchema.safeParse(rawPayload);
+    if (!parsed.success) {
+      busflowPaymentWebhooksTotal.inc({ status: 'invalid_payload' });
+      throw new BadRequestException(
+        parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
+      );
+    }
+    const dto = parsed.data;
+
+    const outcome = this.adapter.parseWebhookOutcome(rawPayload);
+    if (!outcome) {
+      busflowPaymentWebhooksTotal.inc({ status: 'invalid_status' });
+      throw new BadRequestException(`Trạng thái giao dịch không hợp lệ: ${String(rawPayload.trangThai)}`);
     }
 
     try {
@@ -74,12 +121,20 @@ export class PaymentsService {
         const existingInTx = await tx.thanhToan.findUnique({
           where: { maGiaoDich: dto.maGiaoDich },
         });
-        if (
-          existingInTx &&
-          (existingInTx.trangThai === TrangThaiThanhToan.THANH_CONG ||
-            existingInTx.trangThai === TrangThaiThanhToan.DOI_SOAT)
-        ) {
-          return { idempotent: true as const, status: existingInTx.trangThai };
+        if (existingInTx) {
+          if (existingInTx.maDatVe !== dto.maDatVe) {
+            throw new ConflictException('Mã giao dịch đã thuộc về một đơn đặt vé khác');
+          }
+          if (
+            existingInTx.trangThai === TrangThaiThanhToan.THANH_CONG ||
+            existingInTx.trangThai === TrangThaiThanhToan.DOI_SOAT ||
+            existingInTx.trangThai === TrangThaiThanhToan.THAT_BAI
+          ) {
+            return { idempotent: true as const, status: existingInTx.trangThai };
+          }
+          if (existingInTx.trangThai === TrangThaiThanhToan.CHO_XU_LY && outcome === 'CHO_XU_LY') {
+            return { idempotent: true as const, status: TrangThaiThanhToan.CHO_XU_LY };
+          }
         }
 
         const datVe = await tx.datVe.findUnique({
@@ -96,24 +151,108 @@ export class PaymentsService {
         }
 
         const now = new Date();
-        if (now > datVe.thoiHanThanhToan || datVe.trangThai !== TrangThaiDatVe.CHO_THANH_TOAN) {
-          await tx.thanhToan.create({
+        const jsonPayload = rawPayload as Prisma.InputJsonValue;
+
+        const upsertPayment = async (
+          trangThai: TrangThaiThanhToan,
+          extraPayload?: Record<string, unknown>,
+        ) => {
+          const payloadToStore = (extraPayload ? { ...rawPayload, ...extraPayload } : jsonPayload) as Prisma.InputJsonValue;
+          if (existingInTx) {
+            return tx.thanhToan.update({
+              where: { maThanhToan: existingInTx.maThanhToan },
+              data: {
+                trangThai,
+                rawPayload: payloadToStore,
+                thoiGianThanhToan: now,
+              },
+            });
+          }
+          return tx.thanhToan.create({
             data: {
               maDatVe: datVe.maDatVe,
               phuongThuc: 'CHUYEN_KHOAN',
               soTien: dto.soTien,
               maGiaoDich: dto.maGiaoDich,
-              trangThai: TrangThaiThanhToan.DOI_SOAT,
+              trangThai,
+              rawPayload: payloadToStore,
               thoiGianThanhToan: now,
             },
           });
-          await tx.datVe.update({
-            where: { maDatVe: datVe.maDatVe },
-            data: { trangThai: TrangThaiDatVe.DOI_SOAT },
+        };
+
+        // QA-015: Pending or failed payment callbacks MUST NEVER issue tickets, invoices, loyalty, or downgrade paid bookings
+        if (outcome === 'CHO_XU_LY') {
+          await upsertPayment(TrangThaiThanhToan.CHO_XU_LY);
+          return {
+            idempotent: false as const,
+            status: 'CHO_XU_LY' as const,
+            datVe,
+            issuedTickets: [] as Array<{ maVe: string; maQr: string; seatNumber: string; amountVnd: number }>,
+          };
+        }
+
+        if (outcome === 'THAT_BAI') {
+          await upsertPayment(TrangThaiThanhToan.THAT_BAI);
+          return {
+            idempotent: false as const,
+            status: 'THAT_BAI' as const,
+            datVe,
+            issuedTickets: [] as Array<{ maVe: string; maQr: string; seatNumber: string; amountVnd: number }>,
+          };
+        }
+
+        // QA-016: Booking is ALREADY paid (DA_THANH_TOAN) and a DIFFERENT transaction reference arrived.
+        // Preserve confirmed booking, active seats, tickets, invoice, and revenue; isolate surplus payment into DOI_SOAT.
+        if (datVe.trangThai === TrangThaiDatVe.DA_THANH_TOAN) {
+          const surplusPayment = await upsertPayment(TrangThaiThanhToan.DOI_SOAT, {
+            duplicateForPaidBooking: true,
           });
+          await tx.nhatKyKiemToan.create({
+            data: {
+              maNguoiDung: null,
+              hanhDong: 'DUPLICATE_PAYMENT_DOI_SOAT',
+              doiTuong: 'ThanhToan',
+              maDoiTuong: surplusPayment.maThanhToan,
+              duLieuMoi: {
+                maDatVe: datVe.maDatVe,
+                maGiaoDich: dto.maGiaoDich,
+                soTien: dto.soTien,
+              },
+            },
+          });
+          return {
+            idempotent: false as const,
+            status: 'DOI_SOAT' as const,
+            duplicateForPaidBooking: true as const,
+            datVe,
+            issuedTickets: [] as Array<{ maVe: string; maQr: string; seatNumber: string; amountVnd: number }>,
+          };
+        }
+
+        // Late, expired, cancelled, or already DOI_SOAT booking -> route to DOI_SOAT reconciliation without issuing tickets
+        if (now > datVe.thoiHanThanhToan || datVe.trangThai !== TrangThaiDatVe.CHO_THANH_TOAN) {
+          await upsertPayment(TrangThaiThanhToan.DOI_SOAT);
+          if (datVe.trangThai !== TrangThaiDatVe.DOI_SOAT) {
+            await tx.datVe.update({
+              where: { maDatVe: datVe.maDatVe },
+              data: { trangThai: TrangThaiDatVe.DOI_SOAT },
+            });
+          }
           await tx.chiTietDatVe.updateMany({
-            where: { maDatVe: datVe.maDatVe },
+            where: {
+              maDatVe: datVe.maDatVe,
+              trangThai: TrangThaiChiTietDatVe.CHO_THANH_TOAN,
+            },
             data: { trangThai: TrangThaiChiTietDatVe.HET_HAN },
+          });
+          await this.refundReservedPointsIfNeeded(tx, datVe);
+          await tx.yeuCauDoiHuy.updateMany({
+            where: {
+              maDatVeBu: datVe.maDatVe,
+              trangThai: TrangThaiYeuCauDoiHuy.CHO_THANH_TOAN_BU,
+            },
+            data: { trangThai: TrangThaiYeuCauDoiHuy.TU_CHOI },
           });
           return {
             idempotent: false as const,
@@ -123,16 +262,8 @@ export class PaymentsService {
           };
         }
 
-        await tx.thanhToan.create({
-          data: {
-            maDatVe: datVe.maDatVe,
-            phuongThuc: 'CHUYEN_KHOAN',
-            soTien: dto.soTien,
-            maGiaoDich: dto.maGiaoDich,
-            trangThai: TrangThaiThanhToan.THANH_CONG,
-            thoiGianThanhToan: now,
-          },
-        });
+        // Valid on-time payment confirmation for CHO_THANH_TOAN booking
+        await upsertPayment(TrangThaiThanhToan.THANH_CONG);
 
         await tx.hoaDon.create({
           data: {
@@ -148,24 +279,53 @@ export class PaymentsService {
           data: { trangThai: TrangThaiDatVe.DA_THANH_TOAN },
         });
         await tx.chiTietDatVe.updateMany({
-          where: { maDatVe: datVe.maDatVe },
+          where: {
+            maDatVe: datVe.maDatVe,
+            trangThai: TrangThaiChiTietDatVe.CHO_THANH_TOAN,
+          },
           data: { trangThai: TrangThaiChiTietDatVe.DA_THANH_TOAN },
         });
 
+        // QA-021: Points are normally atomically reserved at createHold (`redeem:<maDatVe>`).
+        // Only deduct here if a legacy/direct booking was not yet reserved, under row lock & non-negative guard.
         if (datVe.diemSuDung > 0) {
-          await tx.khachHang.update({
-            where: { maKhachHang: datVe.maKhachHang },
-            data: { tongDiem: { decrement: datVe.diemSuDung } },
+          const redeemKey = `redeem:${datVe.maDatVe}`;
+          const alreadyRedeemed = await tx.lichSuDiemThuong.findUnique({
+            where: { maSuKien: redeemKey },
           });
-          await tx.lichSuDiemThuong.create({
-            data: {
-              maKhachHang: datVe.maKhachHang,
-              maDatVe: datVe.maDatVe,
-              loaiBienDong: LoaiBienDongDiem.DOI_UU_DAI,
-              soDiem: -datVe.diemSuDung,
-              maSuKien: `redeem:${datVe.maDatVe}`,
-            },
-          });
+          if (!alreadyRedeemed) {
+            await tx.$executeRaw`SELECT ma_khach_hang FROM khach_hang WHERE ma_khach_hang = ${datVe.maKhachHang}::uuid FOR UPDATE`;
+            const kh = await tx.khachHang.findUniqueOrThrow({ where: { maKhachHang: datVe.maKhachHang } });
+            if (kh.tongDiem >= datVe.diemSuDung) {
+              await tx.khachHang.update({
+                where: { maKhachHang: datVe.maKhachHang },
+                data: { tongDiem: { decrement: datVe.diemSuDung } },
+              });
+              await tx.lichSuDiemThuong.create({
+                data: {
+                  maKhachHang: datVe.maKhachHang,
+                  maDatVe: datVe.maDatVe,
+                  loaiBienDong: LoaiBienDongDiem.DOI_UU_DAI,
+                  soDiem: -datVe.diemSuDung,
+                  maSuKien: redeemKey,
+                },
+              });
+            } else {
+              await tx.nhatKyKiemToan.create({
+                data: {
+                  maNguoiDung: null,
+                  hanhDong: 'LOYALTY_REDEMPTION_SHORTFALL',
+                  doiTuong: 'DatVe',
+                  maDoiTuong: datVe.maDatVe,
+                  duLieuMoi: {
+                    maKhachHang: datVe.maKhachHang,
+                    requestedPoints: datVe.diemSuDung,
+                    availablePoints: kh.tongDiem,
+                  },
+                },
+              });
+            }
+          }
         }
 
         const issuedTickets: Array<{ maVe: string; maQr: string; seatNumber: string; amountVnd: number }> = [];
@@ -188,38 +348,32 @@ export class PaymentsService {
           });
         }
 
-        // Complete any pending positive-diff reschedule (CHO_THANH_TOAN_BU) linked to this top-up booking
-        if (issuedTickets.length === 1 && datVe.chiTietDatVes.length === 1) {
-          const ct0 = datVe.chiTietDatVes[0];
-          const pendingReschedule = await tx.yeuCauDoiHuy.findFirst({
-            where: {
-              trangThai: TrangThaiYeuCauDoiHuy.CHO_THANH_TOAN_BU,
-              maChuyenMoi: datVe.maChuyen,
-              maGheMoi: ct0.maGhe,
-              ve: {
-                trangThai: TrangThaiVeXe.HIEU_LUC,
-                chiTiet: { datVe: { maKhachHang: datVe.maKhachHang } },
-              },
-            },
+        // QA-024: Complete reschedule ONLY when explicitly linked via unique FK `maDatVeBu`
+        if (issuedTickets.length === 1) {
+          const linkedReschedule = await tx.yeuCauDoiHuy.findUnique({
+            where: { maDatVeBu: datVe.maDatVe },
             include: { ve: true },
-            orderBy: { thoiGian: 'desc' },
           });
-          if (pendingReschedule) {
-            await tx.veXe.update({
-              where: { maVe: pendingReschedule.maVe },
-              data: { trangThai: TrangThaiVeXe.DA_DOI },
-            });
-            await tx.chiTietDatVe.update({
-              where: { maChiTiet: pendingReschedule.ve.maChiTiet },
-              data: { trangThai: TrangThaiChiTietDatVe.DA_DOI },
-            });
-            await tx.yeuCauDoiHuy.update({
-              where: { maYeuCau: pendingReschedule.maYeuCau },
-              data: {
-                trangThai: TrangThaiYeuCauDoiHuy.HOAN_TAT,
-                maVeMoi: issuedTickets[0].maVe,
-              },
-            });
+          if (linkedReschedule && linkedReschedule.trangThai === TrangThaiYeuCauDoiHuy.CHO_THANH_TOAN_BU) {
+            await tx.$executeRaw`SELECT ma_ve FROM ve_xe WHERE ma_ve = ${linkedReschedule.maVe}::uuid FOR UPDATE`;
+            const freshOldVe = await tx.veXe.findUnique({ where: { maVe: linkedReschedule.maVe } });
+            if (freshOldVe && freshOldVe.trangThai === TrangThaiVeXe.HIEU_LUC) {
+              await tx.veXe.update({
+                where: { maVe: linkedReschedule.maVe },
+                data: { trangThai: TrangThaiVeXe.DA_DOI },
+              });
+              await tx.chiTietDatVe.update({
+                where: { maChiTiet: linkedReschedule.ve.maChiTiet },
+                data: { trangThai: TrangThaiChiTietDatVe.DA_DOI },
+              });
+              await tx.yeuCauDoiHuy.update({
+                where: { maYeuCau: linkedReschedule.maYeuCau },
+                data: {
+                  trangThai: TrangThaiYeuCauDoiHuy.HOAN_TAT,
+                  maVeMoi: issuedTickets[0].maVe,
+                },
+              });
+            }
           }
         }
 
@@ -230,6 +384,8 @@ export class PaymentsService {
           issuedTickets,
         };
       });
+
+      busflowPaymentWebhooksTotal.inc({ status: txResult.status.toLowerCase() });
 
       if (txResult.idempotent) {
         return { idempotent: true, status: txResult.status };
@@ -289,8 +445,14 @@ export class PaymentsService {
         issuedTickets: txResult.issuedTickets.map((t) => ({ maVe: t.maVe, maQr: t.maQr })),
       };
     } catch (err) {
+      // QA-016: Only treat P2002 as idempotent replay when the exact maGiaoDich already exists for the same booking
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-        return { idempotent: true, status: 'THANH_CONG' };
+        const existing = await this.prisma.thanhToan.findUnique({
+          where: { maGiaoDich: dto.maGiaoDich },
+        });
+        if (existing && existing.maDatVe === dto.maDatVe) {
+          return { idempotent: true, status: existing.trangThai };
+        }
       }
       throw err;
     }

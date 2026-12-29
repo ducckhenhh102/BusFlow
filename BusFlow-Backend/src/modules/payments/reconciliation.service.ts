@@ -20,7 +20,12 @@ export class ReconciliationService {
   async listReconciliationQueue() {
     const [doiSoatBookings, pendingOrFailedRefunds] = await Promise.all([
       this.prisma.datVe.findMany({
-        where: { trangThai: TrangThaiDatVe.DOI_SOAT },
+        where: {
+          OR: [
+            { trangThai: TrangThaiDatVe.DOI_SOAT },
+            { thanhToans: { some: { trangThai: TrangThaiThanhToan.DOI_SOAT } } },
+          ],
+        },
         include: {
           khachHang: true,
           chuyen: { include: { tuyen: true } },
@@ -43,20 +48,26 @@ export class ReconciliationService {
     const datVe = await this.prisma.datVe.findUnique({
       where: { maDatVe },
       include: {
-        thanhToans: { where: { trangThai: TrangThaiThanhToan.DOI_SOAT }, orderBy: { thoiGianThanhToan: 'desc' } },
+        thanhToans: {
+          where: { trangThai: TrangThaiThanhToan.DOI_SOAT },
+          orderBy: { thoiGianThanhToan: 'desc' },
+        },
         hoanTiens: { where: { loaiHoan: LoaiHoanTien.DOI_SOAT_DEN_MUON } },
       },
     });
     if (!datVe) throw new NotFoundException('Không tìm thấy đơn đặt vé đối soát');
-    if (datVe.trangThai !== TrangThaiDatVe.DOI_SOAT) {
-      throw new ConflictException('Đơn đặt vé không ở trạng thái DOI_SOAT');
-    }
-    const doiSoatPayment = datVe.thanhToans[0];
+
+    const doiSoatPayment = datVe.thanhToans.find(
+      (p) =>
+        !datVe.hoanTiens.some(
+          (h) => h.maThanhToan === p.maThanhToan && h.trangThai === TrangThaiHoanTien.THANH_CONG,
+        ),
+    );
     if (!doiSoatPayment) {
+      if (datVe.thanhToans.length > 0) {
+        throw new ConflictException('Giao dịch DOI_SOAT này đã được hoàn tiền thành công');
+      }
       throw new ConflictException('Không tìm thấy giao dịch thanh toán DOI_SOAT tương ứng');
-    }
-    if (datVe.hoanTiens.some((h) => h.trangThai === TrangThaiHoanTien.THANH_CONG)) {
-      throw new ConflictException('Giao dịch DOI_SOAT này đã được hoàn tiền thành công');
     }
 
     const soTien = Number(doiSoatPayment.soTien);
@@ -91,7 +102,14 @@ export class ReconciliationService {
       hanhDong: 'RECONCILE_DOI_SOAT_REFUND',
       doiTuong: 'HoanTien',
       maDoiTuong: updated.maHoanTien,
-      duLieuMoi: { maDatVe, loaiHoan: updated.loaiHoan, soTien, trangThai: updated.trangThai, lyDo },
+      duLieuMoi: {
+        maDatVe,
+        maThanhToan: doiSoatPayment.maThanhToan,
+        loaiHoan: updated.loaiHoan,
+        soTien,
+        trangThai: updated.trangThai,
+        lyDo,
+      },
     });
 
     return updated;

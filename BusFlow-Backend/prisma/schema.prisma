@@ -443,6 +443,7 @@ model DatVe {
   hangKyGuis       HangKyGui[]
   lichSuDiems      LichSuDiemThuong[]
   thongBaos        ThongBao[]
+  yeuCauDoiHuyBu   YeuCauDoiHuy?       @relation("YeuCauDatVeBu")
 
   @@unique([maDatVe, maChuyen])
   @@index([trangThai, thoiHanThanhToan])
@@ -529,6 +530,7 @@ model YeuCauDoiHuy {
   maTramLenMoi   String?               @map("ma_tram_len_moi") @db.Uuid
   maTramXuongMoi String?               @map("ma_tram_xuong_moi") @db.Uuid
   maVeMoi        String?               @map("ma_ve_moi") @db.Uuid
+  maDatVeBu      String?               @unique @map("ma_dat_ve_bu") @db.Uuid
   lyDo           String?               @map("ly_do") @db.Text
   thoiGian       DateTime              @default(now()) @map("thoi_gian") @db.Timestamptz
   trangThai      TrangThaiYeuCauDoiHuy @default(CHO_XU_LY) @map("trang_thai")
@@ -536,6 +538,7 @@ model YeuCauDoiHuy {
 
   ve             VeXe                  @relation("YeuCauVeCu", fields: [maVe], references: [maVe])
   veMoi          VeXe?                 @relation("YeuCauVeMoi", fields: [maVeMoi], references: [maVe])
+  datVeBu        DatVe?                @relation("YeuCauDatVeBu", fields: [maDatVeBu], references: [maDatVe])
   chuyenMoi      ChuyenXe?             @relation(fields: [maChuyenMoi], references: [maChuyen])
   gheMoi         Ghe?                  @relation(fields: [maGheMoi], references: [maGhe])
   tramLenMoi     TramDung?             @relation("YeuCauTramLenMoi", fields: [maTramLenMoi], references: [maTram])
