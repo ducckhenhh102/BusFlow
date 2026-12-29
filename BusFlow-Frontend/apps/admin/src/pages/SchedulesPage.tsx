@@ -74,14 +74,11 @@ export default function SchedulesPage() {
     queryFn: async () => (await apiClient.get('/api/v1/vehicles')).data,
   });
 
-  const { data: staffList = [] } = useQuery<StaffOption[]>({
-    queryKey: ['hr-staff'],
-    queryFn: async () => (await apiClient.get('/api/v1/hr/staff')).data,
+  const { data: eligibleCrew = [], isLoading: loadingEligibleCrew } = useQuery<StaffOption[]>({
+    queryKey: ['schedule-eligible-crew', crewTripId],
+    enabled: Boolean(crewTripId),
+    queryFn: async () => (await apiClient.get(`/api/v1/schedules/${crewTripId}/eligible-crew`)).data,
   });
-
-  const eligibleCrew = staffList.filter(
-    (s) => s.trangThaiNhanSu !== 'NGHI_VIEC' && (s.chucVu === 'TAI_XE' || s.chucVu === 'PHU_XE'),
-  );
 
   const normalizedCrewSearch = crewForm.maNhanVien.trim().toLowerCase();
   const filteredCrewOptions = eligibleCrew.filter((s) => {
@@ -385,20 +382,29 @@ export default function SchedulesPage() {
               <Button type="button" variant="secondary" onClick={addDraftMember}>Thêm vào danh sách</Button>
             </div>
 
-            {eligibleCrew.length > 0 && (
+            {(loadingEligibleCrew || eligibleCrew.length > 0) && (
               <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
-                <div className="px-3 py-1.5 bg-slate-50 border-b border-slate-100 text-[11px] font-semibold text-slate-500 flex items-center justify-between">
-                  <span>Chọn nhanh tài xế / phụ xe ({filteredCrewOptions.length})</span>
+                <div className="px-3 py-1.5 bg-slate-50 border-b border-slate-100 text-[11px] font-semibold text-slate-600 flex items-center justify-between gap-2">
+                  <span>
+                    {loadingEligibleCrew
+                      ? 'Đang lọc tài xế đủ điều kiện...'
+                      : `Tài xế / phụ xe đủ điều kiện nhận chuyến (${filteredCrewOptions.length})`}
+                  </span>
                   {normalizedCrewSearch && (
                     <button
                       type="button"
-                      className="text-sky-600 hover:underline font-medium"
+                      className="text-sky-600 hover:underline font-medium shrink-0"
                       onClick={() => setCrewForm({ ...crewForm, maNhanVien: '' })}
                     >
                       Xóa tìm kiếm
                     </button>
                   )}
                 </div>
+                {!loadingEligibleCrew && (
+                  <div className="px-3 py-1 bg-sky-50/50 border-b border-slate-100 text-[10px] text-sky-800">
+                    Chỉ hiển thị nhân sự còn hạn bằng lái phù hợp xe và đủ giờ nghỉ (không trùng lịch / quá giờ).
+                  </div>
+                )}
                 <div className="max-h-48 overflow-y-auto divide-y divide-slate-100">
                   {filteredCrewOptions.length === 0 ? (
                     <div className="px-3 py-4 text-center text-xs text-slate-400">

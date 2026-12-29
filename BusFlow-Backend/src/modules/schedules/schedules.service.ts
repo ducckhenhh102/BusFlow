@@ -270,6 +270,61 @@ export class SchedulesService {
     }
   }
 
+  async getEligibleCrew(maChuyen: string) {
+    const chuyen = await this.prisma.chuyenXe.findUnique({
+      where: { maChuyen },
+      include: { xe: true },
+    });
+    if (!chuyen) throw new NotFoundException('Không tìm thấy chuyến xe');
+
+    const minRestHours = await this.getMinRestHours(this.prisma);
+    const restMs = minRestHours * 3600 * 1000;
+    const windowStart = new Date(chuyen.gioKhoiHanh.getTime() - restMs);
+    const windowEnd = new Date(chuyen.gioDenDuKien.getTime() + restMs);
+    const tripDay = parseDateOnlyUtc(getVietnamDateString(chuyen.gioKhoiHanh));
+
+    const [staff, conflicting] = await Promise.all([
+      this.prisma.nhanVien.findMany({
+        where: {
+          trangThaiNhanSu: TrangThaiNhanSu.DANG_LAM_VIEC,
+          chucVu: { in: [ChucVu.TAI_XE, ChucVu.PHU_XE] },
+        },
+        include: {
+          nguoiDung: { select: { tenDangNhap: true } },
+        },
+        orderBy: [{ chucVu: 'asc' }, { hoTen: 'asc' }],
+      }),
+      this.prisma.phanCongChuyenXe.findMany({
+        where: {
+          maChuyen: { not: maChuyen },
+          chuyen: {
+            trangThai: { not: TrangThaiChuyenXe.DA_HUY },
+            gioKhoiHanh: { lt: windowEnd },
+            gioDenDuKien: { gt: windowStart },
+          },
+        },
+        select: { maNhanVien: true },
+      }),
+    ]);
+
+    const busyIds = new Set(conflicting.map((c) => c.maNhanVien));
+
+    return staff.filter((nv) => {
+      if (busyIds.has(nv.maNhanVien)) {
+        return false;
+      }
+      if (nv.chucVu === ChucVu.TAI_XE) {
+        if (!this.isLicenseValidForVehicle(nv.hangBangLai, chuyen.xe.loaiXe)) {
+          return false;
+        }
+        if (!nv.ngayHetHanBang || nv.ngayHetHanBang < tripDay) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }
+
   async assignCrew(maChuyen: string, dto: AssignCrewDto, actorId: string) {
     if (
       dto.expectedVersion !== undefined &&

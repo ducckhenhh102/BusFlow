@@ -50,6 +50,12 @@ export class SchedulesController {
     return this.schedules.updateStatus(id, dto, user.sub);
   }
 
+  @Positions(ChucVu.DIEU_HANH, ChucVu.DOI_XE, ChucVu.LANH_DAO)
+  @Get(':id/eligible-crew')
+  getEligibleCrew(@Param('id') id: string) {
+    return this.schedules.getEligibleCrew(id);
+  }
+
   @Positions(ChucVu.DIEU_HANH)
   @Post(':id/assignments')
   assignCrew(@Param('id') id: string, @Body() dto: AssignCrewDto, @CurrentUser() user: JwtPayload) {
