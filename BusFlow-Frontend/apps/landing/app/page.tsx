@@ -1,3 +1,5 @@
+import { LandingHeaderAuth, LandingMemberLink } from './components/LandingAuthControls';
+
 interface FeaturedRoute {
   maTuyen: string;
   maTuyenCode: string;
@@ -105,8 +107,7 @@ export default async function HomePage() {
               <a href="#tuyen-pho-bien" className="bf-nav-link">Tuyến phổ biến</a>
               <a href="#uu-dai" className="bf-nav-link">Ưu đãi</a>
               <a href="/app/my-tickets" className="bf-nav-link">Tra cứu vé</a>
-              <a href="/app/register" className="bf-btn-outline">Đăng ký</a>
-              <a href="/app/" className="bf-btn-cta">Đặt vé ngay</a>
+              <LandingHeaderAuth />
             </nav>
           </header>
         </div>
@@ -383,9 +384,11 @@ export default async function HomePage() {
               <p style={{ margin: 0, fontSize: 13.5, color: '#334155', lineHeight: 1.6 }}>
                 Mỗi 100.000đ chi tiêu nhận ngay 1 điểm thưởng và quy đổi trực tiếp khi thanh toán đơn tiếp theo.
               </p>
-              <a href="/app/register" style={{ marginTop: 'auto', paddingTop: 6, color: '#0064d2', fontWeight: 700, fontSize: 13.5, textDecoration: 'none' }}>
-                Đăng ký thành viên →
-              </a>
+              <LandingMemberLink
+                guestLabel="Đăng ký thành viên →"
+                memberLabel="Xem vé & điểm thưởng →"
+                style={{ marginTop: 'auto', paddingTop: 6, color: '#0064d2', fontWeight: 700, fontSize: 13.5, textDecoration: 'none' }}
+              />
             </div>
 
             <div className="bf-promo-card" style={{ background: 'linear-gradient(135deg, #fff7ed, #ffedd5)', borderColor: '#fed7aa' }}>
@@ -456,7 +459,11 @@ export default async function HomePage() {
           <div style={{ display: 'flex', gap: 24, fontSize: 13.5, fontWeight: 600, flexWrap: 'wrap' }}>
             <a href="/app/" style={{ color: '#475569', textDecoration: 'none' }}>Tìm chuyến xe</a>
             <a href="/app/my-tickets" style={{ color: '#475569', textDecoration: 'none' }}>Tra cứu vé</a>
-            <a href="/app/register" style={{ color: '#475569', textDecoration: 'none' }}>Đăng ký thành viên</a>
+            <LandingMemberLink
+              guestLabel="Đăng ký thành viên"
+              memberLabel="Vé của tôi"
+              style={{ color: '#475569', textDecoration: 'none' }}
+            />
             <span style={{ color: '#0064d2' }}>Tổng đài: 1900 6067</span>
           </div>
         </div>

@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { apiClient, Button } from '@busflow/ui';
+import { Link } from 'react-router-dom';
+import { apiClient, Button, useAuth } from '@busflow/ui';
 
 export function ReviewTripPage() {
+  const { user } = useAuth();
   const [maVe, setMaVe] = useState('');
   const [soSao, setSoSao] = useState(5);
   const [noiDung, setNoiDung] = useState('');
@@ -21,6 +23,14 @@ export function ReviewTripPage() {
           <h1 className="text-xl font-bold text-slate-900 tracking-tight">Đánh giá chuyến đi</h1>
           <p className="text-sm text-slate-500 mt-1">Chia sẻ trải nghiệm thực tế để giúp BusFlow nâng cao chất lượng dịch vụ.</p>
         </div>
+        {!user && (
+          <div className="p-3.5 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-900 flex items-center justify-between gap-3">
+            <span>Vui lòng đăng nhập tài khoản hành khách để gửi đánh giá chuyến đi.</span>
+            <Link to="/login" className="font-bold text-sky-700 hover:underline shrink-0">
+              Đăng nhập →
+            </Link>
+          </div>
+        )}
 
         <div className="space-y-4">
           <div>

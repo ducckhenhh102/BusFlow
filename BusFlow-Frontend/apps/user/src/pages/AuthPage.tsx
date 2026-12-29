@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { Button, useAuth } from '@busflow/ui';
 
 interface PassengerAuthFormProps {
@@ -238,12 +238,17 @@ export function PassengerAuthForm({ mode, onModeChange, onSuccess }: PassengerAu
 }
 
 export function AuthPage({ initialMode = 'login' }: { initialMode?: 'login' | 'register' }) {
+  const { user, loading } = useAuth();
   const navigate = useNavigate();
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
 
   useEffect(() => {
     setMode(initialMode);
   }, [initialMode]);
+
+  if (!loading && user) {
+    return <Navigate to="/" replace />;
+  }
 
   return (
     <div className="max-w-md mx-auto px-4 py-12">

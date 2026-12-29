@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { apiClient, Button } from '@busflow/ui';
+import { Link } from 'react-router-dom';
+import { apiClient, Button, useAuth } from '@busflow/ui';
 
 export function CancelReschedulePage() {
+  const { user } = useAuth();
   const [maVe, setMaVe] = useState('');
   const [lyDo, setLyDo] = useState('');
   const [msg, setMsg] = useState('');
@@ -24,6 +26,14 @@ export function CancelReschedulePage() {
             Phí hủy vé và hoàn tiền được tính tự động theo chính sách thời điểm trước giờ khởi hành.
           </p>
         </div>
+        {!user && (
+          <div className="p-3.5 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-900 flex items-center justify-between gap-3">
+            <span>Vui lòng đăng nhập tài khoản đã đặt vé để gửi yêu cầu hủy/đổi.</span>
+            <Link to="/login" className="font-bold text-sky-700 hover:underline shrink-0">
+              Đăng nhập →
+            </Link>
+          </div>
+        )}
         <div className="space-y-3">
           <div>
             <label className="block text-xs font-semibold text-slate-600 mb-1.5">Mã vé (UUID)</label>

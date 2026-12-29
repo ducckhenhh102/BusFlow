@@ -1,10 +1,13 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { apiClient, Button, StatusBadge, formatVietnamDateTime } from '@busflow/ui';
+import { Link } from 'react-router-dom';
+import { apiClient, Button, StatusBadge, formatVietnamDateTime, useAuth } from '@busflow/ui';
 
 export function MyTicketsPage() {
+  const { user, loading: authLoading } = useAuth();
   const { data: tickets = [], isLoading } = useQuery<any[]>({
-    queryKey: ['my-tickets'],
+    queryKey: ['my-tickets', user?.maNguoiDung],
+    enabled: Boolean(user),
     queryFn: async () => (await apiClient.get('/api/v1/tickets/my')).data,
   });
 
@@ -22,14 +25,49 @@ export function MyTicketsPage() {
         <p className="text-sm text-slate-500 mt-0.5">Xuất trình mã QR khi lên xe để tài xế soát vé nhanh chóng.</p>
       </div>
 
-      {isLoading ? (
+      {authLoading || (user && isLoading) ? (
         <div className="bg-white rounded-2xl border border-slate-200/80 p-10 text-center text-sm text-slate-500">
           Đang tải danh sách vé...
         </div>
+      ) : !user ? (
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-12 text-center space-y-4">
+          <div className="space-y-1.5">
+            <div className="text-base font-bold text-slate-900">Bạn chưa đăng nhập</div>
+            <p className="text-sm text-slate-500">
+              Đăng nhập tài khoản hành khách để xem lịch sử đặt vé và tải vé điện tử QR của bạn.
+            </p>
+          </div>
+          <div className="flex items-center justify-center gap-2.5 pt-1">
+            <Link
+              to="/login"
+              className="px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold transition-colors"
+            >
+              Đăng nhập
+            </Link>
+            <Link
+              to="/register"
+              className="px-5 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-sm font-semibold transition-colors"
+            >
+              Đăng ký tài khoản
+            </Link>
+          </div>
+        </div>
       ) : tickets.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-12 text-center space-y-2">
-          <div className="text-base font-semibold text-slate-800">Chưa có vé nào</div>
-          <p className="text-sm text-slate-500">Đăng nhập tài khoản hành khách để xem và tải vé điện tử của bạn.</p>
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-12 text-center space-y-4">
+          <div className="space-y-1.5">
+            <div className="text-base font-bold text-slate-900">Bạn chưa có vé nào</div>
+            <p className="text-sm text-slate-500">
+              Hãy tìm chuyến xe phù hợp và đặt vé để nhận vé điện tử QR ngay tại đây.
+            </p>
+          </div>
+          <div>
+            <Link
+              to="/"
+              className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-sm font-bold transition-colors"
+            >
+              Tìm chuyến &amp; đặt vé ngay
+            </Link>
+          </div>
         </div>
       ) : (
         <div className="space-y-4">
