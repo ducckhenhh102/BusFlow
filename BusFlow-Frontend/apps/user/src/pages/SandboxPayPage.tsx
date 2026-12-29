@@ -10,14 +10,32 @@ export function SandboxPayPage() {
   const soTien = searchParams.get('soTien') || '0';
 
   return (
-    <div className="max-w-md mx-auto p-6 bg-white rounded-xl border mt-8 space-y-4">
-      <h1 className="text-lg font-bold text-slate-900">Cổng thanh toán Sandbox</h1>
-      <div className="text-sm text-slate-700 space-y-1">
-        <div>Mã đơn: {maDatVe}</div>
-        <div>Mã giao dịch: {maGiaoDich}</div>
-        <div>Số tiền: {Number(soTien).toLocaleString('vi-VN')} đ</div>
+    <div className="max-w-md mx-auto px-4 py-12">
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-md overflow-hidden">
+        <div className="bg-slate-900 text-white px-6 py-5">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-amber-300">Môi trường thử nghiệm</span>
+          <h1 className="text-lg font-extrabold mt-1">Cổng thanh toán Sandbox</h1>
+        </div>
+        <div className="p-6 space-y-4">
+          <div className="space-y-2 text-sm bg-slate-50 rounded-xl p-4 border border-slate-100">
+            <div className="flex justify-between gap-2">
+              <span className="text-slate-500">Mã đơn</span>
+              <span className="font-mono text-xs font-semibold text-slate-800 truncate">{maDatVe}</span>
+            </div>
+            <div className="flex justify-between gap-2">
+              <span className="text-slate-500">Mã giao dịch</span>
+              <span className="font-mono text-xs font-semibold text-slate-800 truncate">{maGiaoDich}</span>
+            </div>
+            <div className="flex justify-between pt-2 border-t border-slate-200/70">
+              <span className="font-semibold text-slate-700">Số tiền</span>
+              <span className="font-extrabold text-blue-700">{Number(soTien).toLocaleString('vi-VN')} đ</span>
+            </div>
+          </div>
+          <Button variant="primary" className="w-full py-2.5" onClick={() => navigate('/my-tickets')}>
+            Xem vé của tôi →
+          </Button>
+        </div>
       </div>
-      <Button onClick={() => navigate('/my-tickets')}>Xem vé của tôi</Button>
     </div>
   );
 }

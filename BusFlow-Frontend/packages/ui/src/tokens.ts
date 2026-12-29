@@ -1,12 +1,15 @@
 export const tokens = {
   brand: '#1d4ed8',
   brandHover: '#1e40af',
+  accent: '#f97316',
+  accentHover: '#ea580c',
   surface: '#ffffff',
   background: '#f8fafc',
+  sidebarBg: '#0b1120',
   textPrimary: '#0f172a',
   textMuted: '#64748b',
   border: '#e2e8f0',
-  success: '#16a34a',
-  warning: '#d97706',
-  danger: '#dc2626',
+  success: '#10b981',
+  warning: '#f59e0b',
+  danger: '#ef4444',
 } as const;

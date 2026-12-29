@@ -5,16 +5,22 @@ export function Button({
   variant = 'primary',
   className = '',
   ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'danger' }) {
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: 'primary' | 'secondary' | 'danger' | 'accent' | 'ghost';
+}) {
   const styles =
     variant === 'danger'
-      ? 'bg-red-600 text-white hover:bg-red-700'
-      : variant === 'secondary'
-        ? 'bg-slate-100 text-slate-800 hover:bg-slate-200 border border-slate-300'
-        : 'bg-blue-700 text-white hover:bg-blue-800';
+      ? 'bg-rose-600 text-white hover:bg-rose-700 shadow-sm shadow-rose-600/20 focus:ring-rose-500'
+      : variant === 'accent'
+        ? 'bg-gradient-to-r from-orange-500 to-amber-500 text-white hover:from-orange-600 hover:to-amber-600 shadow-sm shadow-orange-500/25 focus:ring-orange-400'
+        : variant === 'secondary'
+          ? 'bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 border border-slate-200/90 shadow-xs focus:ring-slate-300'
+          : variant === 'ghost'
+            ? 'bg-transparent text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus:ring-slate-300'
+            : 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white hover:from-blue-700 hover:to-indigo-700 shadow-sm shadow-blue-600/20 focus:ring-blue-500';
   return (
     <button
-      className={`px-3 py-1.5 rounded text-sm font-medium disabled:opacity-50 ${styles} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all duration-150 active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 ${styles} ${className}`}
       {...props}
     >
       {children}
@@ -22,16 +28,35 @@ export function Button({
   );
 }
 
-export function StatusBadge({ label, tone = 'neutral' }: { label: string; tone?: 'success' | 'warning' | 'danger' | 'neutral' }) {
+export function StatusBadge({
+  label,
+  tone = 'neutral',
+}: {
+  label: string;
+  tone?: 'success' | 'warning' | 'danger' | 'neutral';
+}) {
   const cls =
     tone === 'success'
-      ? 'bg-emerald-100 text-emerald-800'
+      ? 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20'
       : tone === 'warning'
-        ? 'bg-amber-100 text-amber-800'
+        ? 'bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/20'
         : tone === 'danger'
-          ? 'bg-red-100 text-red-800'
-          : 'bg-slate-100 text-slate-700';
-  return <span className={`inline-block px-2 py-0.5 rounded text-xs font-semibold ${cls}`}>{label}</span>;
+          ? 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-600/20'
+          : 'bg-slate-100 text-slate-700 ring-1 ring-inset ring-slate-500/15';
+  const dot =
+    tone === 'success'
+      ? 'bg-emerald-500'
+      : tone === 'warning'
+        ? 'bg-amber-500'
+        : tone === 'danger'
+          ? 'bg-rose-500'
+          : 'bg-slate-400';
+  return (
+    <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold ${cls}`}>
+      <span className={`w-1.5 h-1.5 rounded-full ${dot}`} />
+      {label}
+    </span>
+  );
 }
 
 export function DataTable<T>({
@@ -44,27 +69,38 @@ export function DataTable<T>({
   rowKey: (row: T) => string;
 }) {
   return (
-    <div className="overflow-x-auto border border-slate-200 rounded-lg bg-white">
+    <div className="overflow-x-auto border border-slate-200/80 rounded-2xl bg-white shadow-sm">
       <table className="min-w-full text-sm">
-        <thead className="bg-slate-50 border-b border-slate-200">
+        <thead className="bg-slate-50/80 border-b border-slate-200/80">
           <tr>
             {columns.map((c) => (
-              <th key={c.header} className="text-left px-3 py-2 font-semibold text-slate-700">
+              <th
+                key={c.header}
+                className="text-left px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500"
+              >
                 {c.header}
               </th>
             ))}
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
-          {rows.map((r) => (
-            <tr key={rowKey(r)} className="hover:bg-slate-50">
-              {columns.map((c) => (
-                <td key={c.header} className="px-3 py-2 text-slate-800">
-                  {c.render(r)}
-                </td>
-              ))}
+          {rows.length === 0 ? (
+            <tr>
+              <td colSpan={columns.length} className="px-4 py-10 text-center text-sm text-slate-400">
+                Chưa có dữ liệu hiển thị
+              </td>
             </tr>
-          ))}
+          ) : (
+            rows.map((r) => (
+              <tr key={rowKey(r)} className="hover:bg-blue-50/40 transition-colors">
+                {columns.map((c) => (
+                  <td key={c.header} className="px-4 py-3 text-slate-700 align-middle">
+                    {c.render(r)}
+                  </td>
+                ))}
+              </tr>
+            ))
+          )}
         </tbody>
       </table>
     </div>
@@ -84,15 +120,19 @@ export function Modal({
 }) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="bg-white rounded-lg shadow-xl w-full max-w-lg p-5">
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="text-base font-semibold text-slate-900">{title}</h3>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-700 text-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200/80 w-full max-w-lg overflow-hidden">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50/60">
+          <h3 className="text-base font-bold text-slate-900">{title}</h3>
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex items-center justify-center rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 transition-colors"
+          >
             Đóng
           </button>
         </div>
-        {children}
+        <div className="p-6 max-h-[80vh] overflow-y-auto">{children}</div>
       </div>
     </div>
   );
