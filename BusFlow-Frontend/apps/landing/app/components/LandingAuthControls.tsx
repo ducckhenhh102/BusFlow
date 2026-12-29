@@ -79,56 +79,17 @@ export function LandingHeaderAuth() {
 
   if (user) {
     return (
-      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>
-        <a
-          href="/app/my-tickets"
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 8,
-            textDecoration: 'none',
-            padding: '5px 12px 5px 6px',
-            borderRadius: 999,
-            background: '#eff6ff',
-            border: '1px solid #bfdbfe',
-          }}
-        >
-          <span
-            style={{
-              width: 28,
-              height: 28,
-              borderRadius: '50%',
-              background: '#0064d2',
-              color: '#ffffff',
-              fontSize: 12,
-              fontWeight: 700,
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
+      <div className="bf-auth-group">
+        <a href="/app/my-tickets" className="bf-user-pill" title={user.hoTen}>
+          <span className="bf-user-avatar">
             {user.hoTen.slice(0, 1).toUpperCase()}
           </span>
-          <span style={{ fontSize: 13.5, fontWeight: 700, color: '#0f172a', maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {user.hoTen}
-          </span>
+          <span className="bf-user-name">{user.hoTen}</span>
         </a>
-        <button
-          type="button"
-          onClick={logout}
-          style={{
-            border: 'none',
-            background: 'transparent',
-            color: '#64748b',
-            fontSize: 13,
-            fontWeight: 600,
-            cursor: 'pointer',
-            padding: '6px 8px',
-          }}
-        >
+        <button type="button" onClick={logout} className="bf-logout-btn">
           Đăng xuất
         </button>
-        <a href="/app/" className="bf-btn-cta">
+        <a href="/app/" className="bf-btn-cta bf-header-cta-loggedin">
           Đặt vé ngay
         </a>
       </div>
@@ -136,7 +97,7 @@ export function LandingHeaderAuth() {
   }
 
   return (
-    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+    <div className="bf-auth-group">
       <a href="/app/register" className="bf-btn-outline">
         Đăng ký
       </a>

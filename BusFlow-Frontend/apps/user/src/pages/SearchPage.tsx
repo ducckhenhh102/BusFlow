@@ -194,11 +194,11 @@ export function SearchPage() {
         />
         <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 text-white">
           <div className="max-w-2xl space-y-3">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/15 backdrop-blur-md border border-white/25 text-xs font-semibold text-sky-100">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md border border-white/25 text-[11px] sm:text-xs font-semibold text-sky-100">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" className="shrink-0">
                 <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
               </svg>
-              Đặt vé trực tuyến · Giữ đúng ghế · Không phụ phí ẩn
+              Đặt vé trực tuyến · Giữ đúng ghế · Giá niêm yết
             </div>
             <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight drop-shadow-xs">
               Tìm &amp; đặt vé xe khách liên tỉnh giá tốt mỗi ngày
@@ -229,8 +229,8 @@ export function SearchPage() {
               </svg>
               Xe khách liên tỉnh · Một chiều
             </div>
-            <div className="flex items-center gap-1.5 text-xs">
-              <span className="text-slate-400 mr-1">Chọn nhanh ngày:</span>
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="text-slate-400 mr-1 hidden sm:inline">Chọn nhanh ngày:</span>
               {[
                 { label: 'Hôm nay', val: todayStr },
                 { label: 'Ngày mai', val: tomorrowStr },
@@ -240,7 +240,7 @@ export function SearchPage() {
                   key={d.val}
                   type="button"
                   onClick={() => setDate(d.val)}
-                  className={`px-2.5 py-1 rounded-full font-semibold transition-colors ${
+                  className={`px-3 py-1 rounded-full font-semibold whitespace-nowrap transition-colors ${
                     date === d.val
                       ? 'bg-sky-600 text-white'
                       : 'bg-slate-100 text-slate-600 hover:bg-sky-50 hover:text-sky-700'

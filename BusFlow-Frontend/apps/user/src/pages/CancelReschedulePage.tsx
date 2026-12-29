@@ -166,7 +166,7 @@ export function CancelReschedulePage() {
               setErrorMsg('');
               setResultMsg('');
             }}
-            className={`py-2.5 text-sm font-semibold rounded-lg transition-all ${
+            className={`px-2 py-2.5 text-xs sm:text-sm font-semibold whitespace-nowrap rounded-lg transition-all ${
               mode === 'cancel' ? 'bg-white text-rose-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -179,11 +179,11 @@ export function CancelReschedulePage() {
               setErrorMsg('');
               setResultMsg('');
             }}
-            className={`py-2.5 text-sm font-semibold rounded-lg transition-all ${
+            className={`px-2 py-2.5 text-xs sm:text-sm font-semibold whitespace-nowrap rounded-lg transition-all ${
               mode === 'reschedule' ? 'bg-white text-sky-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Đổi chuyến / Đổi ghế
+            Đổi chuyến / ghế
           </button>
         </div>
 

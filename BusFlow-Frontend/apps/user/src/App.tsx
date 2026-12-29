@@ -22,7 +22,7 @@ export function App() {
   };
 
   const navCls = ({ isActive }: { isActive: boolean }) =>
-    `px-3.5 py-2 rounded-xl text-sm font-medium transition-colors ${
+    `px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 transition-colors ${
       isActive
         ? 'bg-sky-50 text-sky-700 font-semibold'
         : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
@@ -77,11 +77,11 @@ export function App() {
                 </button>
               </div>
             ) : (
-              <div className="flex items-center gap-2">
-                <Button variant="secondary" onClick={() => openAuth('register')} className="px-3.5 py-2 text-sm">
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <Button variant="secondary" onClick={() => openAuth('register')} className="px-3 py-1.5 sm:px-3.5 sm:py-2 text-xs sm:text-sm whitespace-nowrap">
                   Đăng ký
                 </Button>
-                <Button variant="primary" onClick={() => openAuth('login')} className="px-4 py-2 text-sm">
+                <Button variant="primary" onClick={() => openAuth('login')} className="px-3 py-1.5 sm:px-4 sm:py-2 text-xs sm:text-sm whitespace-nowrap">
                   Đăng nhập
                 </Button>
               </div>
@@ -111,7 +111,7 @@ export function App() {
       </main>
 
       <footer className="border-t border-slate-200/80 bg-white mt-16">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 sm:pr-44 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 sm:pr-44 pt-6 pb-20 sm:py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
           <div className="flex items-center gap-2.5">
             <span className="font-bold text-sm text-slate-800">BusFlow</span>
             <span className="text-slate-300">·</span>

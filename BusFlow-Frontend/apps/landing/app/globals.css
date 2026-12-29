@@ -25,6 +25,7 @@ html, body {
   color: var(--ink);
   font-family: 'Be Vietnam Pro', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
 }
 
 .bf-container {
@@ -465,15 +466,133 @@ html, body {
   }
 }
 
+/* HEADER AUTH CONTROLS */
+.bf-auth-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.bf-user-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  text-decoration: none;
+  padding: 4px 11px 4px 5px;
+  border-radius: 999px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  min-width: 0;
+  max-width: 170px;
+}
+
+.bf-user-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #0064d2;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.bf-user-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bf-logout-btn {
+  border: none;
+  background: transparent;
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 6px 8px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.bf-logout-btn:hover {
+  color: #e11d48;
+}
+
 @media (max-width: 640px) {
-  .bf-search-bar {
-    grid-template-columns: 1fr;
+  .bf-container {
+    padding: 0 16px;
   }
-  .bf-search-submit {
-    grid-column: span 1;
+  .bf-nav {
+    height: 60px;
+    gap: 8px;
+  }
+  .bf-brand {
+    font-size: 18px;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .bf-brand-mark {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+  }
+  .bf-nav-links {
+    gap: 8px;
+    min-width: 0;
   }
   .bf-nav-link {
     display: none;
+  }
+  .bf-auth-group {
+    gap: 6px;
+  }
+  .bf-user-pill {
+    max-width: 132px;
+    padding: 3px 9px 3px 4px;
+  }
+  .bf-user-name {
+    font-size: 12px;
+  }
+  .bf-logout-btn {
+    font-size: 12px;
+    padding: 5px 6px;
+  }
+  .bf-btn-outline,
+  .bf-btn-cta {
+    padding: 7px 12px;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+  .bf-header-cta-loggedin {
+    display: none !important;
+  }
+  .bf-hero-banner {
+    padding: 36px 0 96px;
+    min-height: 320px;
+  }
+  .bf-search-float {
+    margin-top: -68px;
+  }
+  .bf-search-card {
+    padding: 16px;
+  }
+  .bf-search-bar {
+    grid-template-columns: 1fr;
+  }
+  .bf-search-cell {
+    border-right: none;
+  }
+  .bf-search-submit {
+    grid-column: span 1;
+    min-height: 52px;
   }
   .bf-trust-grid {
     grid-template-columns: 1fr;
