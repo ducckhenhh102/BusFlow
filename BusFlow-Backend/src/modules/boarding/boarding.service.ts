@@ -10,11 +10,13 @@ import {
   TrangThaiChuyenXe,
   TrangThaiDatVe,
   TrangThaiVeXe,
+  VaiTro,
 } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../../config/db';
 import { RabbitMqService } from '../../config/rabbitmq';
 import { verifyTicketQr } from '../../lib/qr';
+import { JwtPayload } from '../rbac/perms';
 
 @Injectable()
 export class BoardingService {
@@ -23,10 +25,13 @@ export class BoardingService {
     private readonly rabbitMq: RabbitMqService,
   ) {}
 
-  private async assertAssignedStaff(maChuyen: string, userId: string): Promise<string> {
-    const nhanVien = await this.prisma.nhanVien.findUnique({ where: { maNguoiDung: userId } });
+  private async assertAssignedStaff(maChuyen: string, user: JwtPayload): Promise<string> {
+    const nhanVien = await this.prisma.nhanVien.findUnique({ where: { maNguoiDung: user.sub } });
     if (!nhanVien) {
       throw new ForbiddenException('Tài khoản không thuộc nhân sự vận hành chuyến xe');
+    }
+    if (user.vaiTro === VaiTro.ADMIN) {
+      return nhanVien.maNhanVien;
     }
     const assignment = await this.prisma.phanCongChuyenXe.findUnique({
       where: {
@@ -42,8 +47,25 @@ export class BoardingService {
     return nhanVien.maNhanVien;
   }
 
-  async getMyTrips(userId: string) {
-    const nhanVien = await this.prisma.nhanVien.findUnique({ where: { maNguoiDung: userId } });
+  async getMyTrips(user: JwtPayload) {
+    if (user.vaiTro === VaiTro.ADMIN) {
+      const trips = await this.prisma.chuyenXe.findMany({
+        where: {
+          trangThai: {
+            in: [TrangThaiChuyenXe.MO_BAN, TrangThaiChuyenXe.SAN_SANG, TrangThaiChuyenXe.DANG_CHAY],
+          },
+        },
+        include: {
+          tuyen: true,
+          xe: true,
+        },
+        orderBy: { gioKhoiHanh: 'asc' },
+        take: 50,
+      });
+      return trips.map((chuyen) => ({ nhiemVu: 'ADMIN', ...chuyen }));
+    }
+
+    const nhanVien = await this.prisma.nhanVien.findUnique({ where: { maNguoiDung: user.sub } });
     if (!nhanVien) return [];
     const assignments = await this.prisma.phanCongChuyenXe.findMany({
       where: { maNhanVien: nhanVien.maNhanVien },
@@ -63,8 +85,8 @@ export class BoardingService {
     }));
   }
 
-  async getManifest(maChuyen: string, userId: string) {
-    await this.assertAssignedStaff(maChuyen, userId);
+  async getManifest(maChuyen: string, user: JwtPayload) {
+    await this.assertAssignedStaff(maChuyen, user);
     const trip = await this.prisma.chuyenXe.findUnique({
       where: { maChuyen },
       include: {
@@ -109,8 +131,8 @@ export class BoardingService {
     };
   }
 
-  async scanQr(maChuyen: string, maQR: string, userId: string) {
-    const maNhanVien = await this.assertAssignedStaff(maChuyen, userId);
+  async scanQr(maChuyen: string, maQR: string, user: JwtPayload) {
+    const maNhanVien = await this.assertAssignedStaff(maChuyen, user);
 
     const ve = await this.prisma.veXe.findUnique({
       where: { maQr: maQR },
@@ -255,8 +277,8 @@ export class BoardingService {
     });
   }
 
-  async departTrip(maChuyen: string, userId: string) {
-    await this.assertAssignedStaff(maChuyen, userId);
+  async departTrip(maChuyen: string, user: JwtPayload) {
+    await this.assertAssignedStaff(maChuyen, user);
     const trip = await this.prisma.chuyenXe.findUnique({ where: { maChuyen } });
     if (!trip) throw new NotFoundException('Không tìm thấy chuyến xe');
     if (trip.trangThai !== TrangThaiChuyenXe.SAN_SANG && trip.trangThai !== TrangThaiChuyenXe.MO_BAN) {
@@ -271,8 +293,8 @@ export class BoardingService {
     });
   }
 
-  async completeTrip(maChuyen: string, userId: string) {
-    await this.assertAssignedStaff(maChuyen, userId);
+  async completeTrip(maChuyen: string, user: JwtPayload) {
+    await this.assertAssignedStaff(maChuyen, user);
     const trip = await this.prisma.chuyenXe.findUnique({ where: { maChuyen } });
     if (!trip) throw new NotFoundException('Không tìm thấy chuyến xe');
     if (trip.trangThai !== TrangThaiChuyenXe.DANG_CHAY) {

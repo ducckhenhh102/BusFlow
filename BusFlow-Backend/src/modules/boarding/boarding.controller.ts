@@ -16,12 +16,12 @@ export class BoardingController {
 
   @Get('my-trips')
   getMyTrips(@CurrentUser() user: JwtPayload) {
-    return this.boarding.getMyTrips(user.sub);
+    return this.boarding.getMyTrips(user);
   }
 
   @Get('trips/:maChuyen/manifest')
   getManifest(@Param('maChuyen') maChuyen: string, @CurrentUser() user: JwtPayload) {
-    return this.boarding.getManifest(maChuyen, user.sub);
+    return this.boarding.getManifest(maChuyen, user);
   }
 
   @Post('trips/:maChuyen/scan')
@@ -31,18 +31,18 @@ export class BoardingController {
     @Body() dto: ScanQrDto,
     @CurrentUser() user: JwtPayload,
   ) {
-    return this.boarding.scanQr(maChuyen, dto.maQR, user.sub);
+    return this.boarding.scanQr(maChuyen, dto.maQR, user);
   }
 
   @Post('trips/:maChuyen/depart')
   @HttpCode(200)
   departTrip(@Param('maChuyen') maChuyen: string, @CurrentUser() user: JwtPayload) {
-    return this.boarding.departTrip(maChuyen, user.sub);
+    return this.boarding.departTrip(maChuyen, user);
   }
 
   @Post('trips/:maChuyen/complete')
   @HttpCode(200)
   completeTrip(@Param('maChuyen') maChuyen: string, @CurrentUser() user: JwtPayload) {
-    return this.boarding.completeTrip(maChuyen, user.sub);
+    return this.boarding.completeTrip(maChuyen, user);
   }
 }
