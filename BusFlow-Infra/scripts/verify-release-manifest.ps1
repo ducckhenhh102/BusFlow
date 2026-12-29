@@ -12,16 +12,71 @@ if (-not (Test-Path $ManifestPath)) {
 }
 
 $m = Get-Content $ManifestPath -Raw | ConvertFrom-Json
-if ([string]::IsNullOrWhiteSpace($m.image_tag)) {
-  throw "MANIFEST_INVALID: missing image_tag"
+$shaPattern = '^[0-9a-f]{40}$'
+$gitSha = [string]$m.git_sha
+$imageTag = [string]$m.image_tag
+
+if ($gitSha -notmatch $shaPattern) {
+  throw "INVALID_GIT_SHA: '$gitSha'"
 }
-if (-not [string]::IsNullOrWhiteSpace($ExpectedTag) -and $m.image_tag -ne $ExpectedTag) {
-  throw "TAG_MISMATCH: manifest=$($m.image_tag) expected=$ExpectedTag"
+if ($imageTag -notmatch $shaPattern) {
+  throw "INVALID_IMAGE_TAG: '$imageTag'"
+}
+if ($gitSha -ne $imageTag) {
+  throw "SHA_MISMATCH: manifest git_sha=$gitSha != image_tag=$imageTag"
+}
+if (-not [string]::IsNullOrWhiteSpace($ExpectedTag)) {
+  if ($ExpectedTag -notmatch $shaPattern) {
+    throw "INVALID_EXPECTED_SHA: '$ExpectedTag'"
+  }
+  if ($gitSha -ne $ExpectedTag -or $imageTag -ne $ExpectedTag) {
+    throw "TAG_MISMATCH: manifest=$gitSha/$imageTag expected=$ExpectedTag"
+  }
+}
+
+$owner = [string]$m.ghcr_owner
+$requiredImages = @{
+  backend        = 'busflow-backend'
+  frontend_user  = 'busflow-frontend-user'
+  frontend_admin = 'busflow-frontend-admin'
+  landing        = 'busflow-landing'
+}
+foreach ($kv in $requiredImages.GetEnumerator()) {
+  $ref = [string]$m.images.($kv.Key)
+  if ([string]::IsNullOrWhiteSpace($ref)) {
+    throw "IMAGE_MISSING: $($kv.Key)"
+  }
+  if (-not [string]::IsNullOrWhiteSpace($owner)) {
+    $expectedRef = "ghcr.io/$owner/$($kv.Value):$gitSha"
+    if ($ref -ne $expectedRef) {
+      throw "IMAGE_VERSION_MISMATCH: $($kv.Key)='$ref' expected='$expectedRef'"
+    }
+  } elseif (-not $ref.EndsWith("/$($kv.Value):$gitSha")) {
+    throw "IMAGE_VERSION_MISMATCH: $($kv.Key)='$ref' does not match '$($kv.Value):$gitSha'"
+  }
 }
 
 $props = @($m.artifacts.PSObject.Properties)
 if ($props.Count -eq 0) {
   throw "MANIFEST_INVALID: empty artifacts"
+}
+
+$artifactNames = @($props | ForEach-Object { $_.Name })
+$requiredArtifacts = @(
+  'BusFlow-Infra/docker-compose.yml',
+  'BusFlow-Infra/docker-compose.prod.yml',
+  'BusFlow-Infra/nginx/gateway.prod.conf',
+  'BusFlow-Infra/postgres/init.sql',
+  'BusFlow-Backend/prisma/scripts/preflight.sql',
+  'BusFlow-Backend/prisma/scripts/backfill-reschedule-binding.sql',
+  'BusFlow-Infra/scripts/migrate-prod.sh',
+  'BusFlow-Infra/scripts/migration-runner.js',
+  'BusFlow-Infra/scripts/verify-release-manifest.sh'
+)
+foreach ($req in $requiredArtifacts) {
+  if ($artifactNames -notcontains $req) {
+    throw "REQUIRED_ARTIFACT_MISSING_FROM_MANIFEST: $req"
+  }
 }
 
 foreach ($p in $props) {
@@ -41,4 +96,4 @@ foreach ($p in $props) {
   }
 }
 
-Write-Output "RELEASE_MANIFEST_VERIFIED=PASS tag=$($m.image_tag) files=$($props.Count)"
+Write-Output "RELEASE_MANIFEST_VERIFIED=PASS sha=$gitSha tag=$imageTag files=$($props.Count)"

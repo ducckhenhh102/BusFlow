@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       image_tag:
-        description: "Immutable GHCR image tag (commit SHA) to deploy"
+        description: "Immutable 40-char Git commit SHA to checkout and deploy"
         required: true
       execute_ssh_deploy:
         description: "Execute remote SSH rollout (requires production secrets)"
@@ -21,29 +21,33 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Enforce immutable image tag for production rollout
+      - name: Validate immutable 40-char release SHA before checkout
+        env:
+          REQUESTED_TAG: ${{ inputs.image_tag }}
         run: |
           set -euo pipefail
-          TAG="${{ inputs.image_tag }}"
-          if [[ -z "$TAG" ]]; then
-            echo "ERROR: image_tag is required" >&2
+          if [[ ! "${REQUESTED_TAG}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "ERROR: Invalid release image_tag '${REQUESTED_TAG}'. Must be a full 40-char lowercase hex commit SHA (mutable tags such as latest/main/dev/staging are forbidden)." >&2
             exit 1
           fi
-          if [[ "${{ inputs.execute_ssh_deploy }}" == "true" && ( "$TAG" == "latest" || "$TAG" == "main" ) ]]; then
-            echo "ERROR: Mutable tag '$TAG' is forbidden for production rollout; pass an immutable commit SHA tag." >&2
-            exit 1
-          fi
+
+      - name: Checkout exact release commit SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.image_tag }}
 
       - name: Build and verify traceable release bundle with SHA256 manifest
         env:
           GHCR_OWNER: ${{ github.repository_owner }}
-          GIT_SHA: ${{ github.sha }}
           IMAGE_TAG: ${{ inputs.image_tag }}
         run: |
           set -euo pipefail
+          ACTUAL_SHA="$(git rev-parse HEAD)"
+          if [[ "${ACTUAL_SHA}" != "${IMAGE_TAG}" ]]; then
+            echo "ERROR: Checkout SHA '${ACTUAL_SHA}' does not match requested release SHA '${IMAGE_TAG}'." >&2
+            exit 1
+          fi
+          export GIT_SHA="${ACTUAL_SHA}"
           mkdir -p dist-release
           bash BusFlow-Infra/scripts/build-release-manifest.sh dist-release/release-manifest.json
           bash BusFlow-Infra/scripts/verify-release-manifest.sh dist-release/release-manifest.json "${PWD}" "${IMAGE_TAG}"
@@ -52,9 +56,11 @@ jobs:
             BusFlow-Infra/docker-compose.yml \
             BusFlow-Infra/docker-compose.prod.yml \
             BusFlow-Infra/nginx/gateway.prod.conf \
+            BusFlow-Infra/postgres/init.sql \
             BusFlow-Backend/prisma/scripts/preflight.sql \
             BusFlow-Backend/prisma/scripts/backfill-reschedule-binding.sql \
             BusFlow-Infra/scripts/migrate-prod.sh \
+            BusFlow-Infra/scripts/migration-runner.js \
             BusFlow-Infra/scripts/verify-release-manifest.sh \
             -C "${PWD}/dist-release" release-manifest.json
 
@@ -145,15 +151,21 @@ jobs:
             DEPLOY_ROOT="${{ secrets.DEPLOY_PATH }}"
             IMAGE_TAG="${{ inputs.image_tag }}"
             GHCR_OWNER="${{ github.repository_owner }}"
+
+            if [[ ! "${IMAGE_TAG}" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "ERROR: Invalid IMAGE_TAG '${IMAGE_TAG}'" >&2
+              exit 1
+            fi
+
             RELEASE_DIR="${DEPLOY_ROOT}/releases/${IMAGE_TAG}"
             BUNDLE="${DEPLOY_ROOT}/incoming/${IMAGE_TAG}/busflow-release.tar.gz"
 
-            # 1) Unpack into versioned release directory without touching server .env or TLS certs
+            # 1) Unpack into versioned release directory without touching server .env.prod or TLS certs
             rm -rf "${RELEASE_DIR}"
             mkdir -p "${RELEASE_DIR}"
             tar -xzf "${BUNDLE}" -C "${RELEASE_DIR}"
 
-            # 2) Verify SHA256 checksums of all deployment & migration artifacts
+            # 2) Verify SHA256 checksums, SHA equality, and required static artifacts (incl. init.sql)
             bash "${RELEASE_DIR}/BusFlow-Infra/scripts/verify-release-manifest.sh" \
               "${RELEASE_DIR}/release-manifest.json" "${RELEASE_DIR}" "${IMAGE_TAG}"
 
@@ -168,21 +180,45 @@ jobs:
             export IMAGE_TAG GHCR_OWNER
             export TLS_CERTS_DIR="${TLS_CERTS_DIR:-${DEPLOY_ROOT}/certs}"
 
-            # 4) Authenticate and pull immutable release images
+            # 4) Authenticate, pull immutable release images, and verify OCI revision labels match release SHA
             echo "${{ secrets.GHCR_PULL_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
             COMPOSE_ARGS=(-f "${RELEASE_DIR}/BusFlow-Infra/docker-compose.yml" -f "${RELEASE_DIR}/BusFlow-Infra/docker-compose.prod.yml")
             docker compose "${COMPOSE_ARGS[@]}" pull
+            for svc_img in busflow-backend busflow-frontend-user busflow-frontend-admin busflow-landing; do
+              IMG_REF="ghcr.io/${GHCR_OWNER}/${svc_img}:${IMAGE_TAG}"
+              OCI_REV="$(docker image inspect -f '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "${IMG_REF}" 2>/dev/null || true)"
+              if [[ -n "${OCI_REV}" && "${OCI_REV}" != "${IMAGE_TAG}" ]]; then
+                echo "ERROR: OCI revision label mismatch on ${IMG_REF}: label=${OCI_REV} expected=${IMAGE_TAG}" >&2
+                exit 1
+              fi
+            done
 
             # 5) Ensure backing stateful services are running before preflight/backup/migration
             docker compose "${COMPOSE_ARGS[@]}" up -d postgres redis rabbitmq minio
 
-            # 6) Take verified pre-upgrade PostgreSQL backup before any schema mutation
+            # 6) Take verified pre-upgrade PostgreSQL backup WITHOUT passing credentials in CLI args (QA-039)
             BACKUP_DIR="${DEPLOY_ROOT}/backups"
             mkdir -p "${BACKUP_DIR}"
             BACKUP_FILE="${BACKUP_DIR}/pre-deploy-${IMAGE_TAG}-$(date -u +%Y%m%dT%H%M%SZ).dump"
             docker run --rm --network "${DOCKER_NETWORK:-busflow_backend}" \
-              -e "DATABASE_URL=${DATABASE_URL}" \
-              postgres:16-alpine pg_dump "${DATABASE_URL}" -Fc > "${BACKUP_FILE}"
+              --env-file "${DEPLOY_ROOT}/.env.prod" \
+              "ghcr.io/${GHCR_OWNER}/busflow-backend:${IMAGE_TAG}" \
+              node -e '
+                const { spawnSync } = require("child_process");
+                const u = new URL(process.env.DATABASE_URL);
+                const env = {
+                  ...process.env,
+                  PGHOST: u.hostname,
+                  PGPORT: u.port || "5432",
+                  PGUSER: decodeURIComponent(u.username),
+                  PGPASSWORD: decodeURIComponent(u.password),
+                  PGDATABASE: u.pathname.replace(/^\//, ""),
+                };
+                const sslmode = u.searchParams.get("sslmode");
+                if (sslmode) env.PGSSLMODE = sslmode;
+                const r = spawnSync("pg_dump", ["-Fc"], { env, stdio: ["ignore", "inherit", "inherit"] });
+                process.exit(r.status || 0);
+              ' > "${BACKUP_FILE}"
             test -s "${BACKUP_FILE}"
 
             # 7) Mandatory gated Preflight -> Advisory Lock -> Prisma Migrate -> Idempotent Backfill
