@@ -31,7 +31,9 @@ import {
   PAYMENT_GATEWAY_ADAPTER,
   PaymentGatewayAdapter,
 } from './payment-gateway.adapter';
+import { MockSandboxPaymentAdapter } from './mock-sandbox.adapter';
 import { CreateCheckoutDto } from './payments.dto';
+import { JwtPayload } from '../rbac/perms';
 
 const webhookPayloadSchema = z.object({
   maDatVe: z.string().uuid('maDatVe phải là UUID hợp lệ'),
@@ -62,6 +64,39 @@ export class PaymentsService {
       soTien: Number(datVe.tongTien),
       phuongThuc: dto.phuongThuc,
     });
+  }
+
+  async confirmSandboxCheckout(
+    input: { maDatVe: string; maGiaoDich: string; trangThai?: 'THANH_CONG' | 'THAT_BAI' },
+    user: JwtPayload,
+  ) {
+    const env = loadEnv();
+    if (
+      env.NODE_ENV === 'production' ||
+      env.PAYMENT_MODE !== 'sandbox' ||
+      !this.adapter.isSandbox ||
+      !(this.adapter instanceof MockSandboxPaymentAdapter)
+    ) {
+      throw new ForbiddenException('Sandbox payment confirmation is disabled in this environment');
+    }
+
+    const datVe = await this.prisma.datVe.findUnique({ where: { maDatVe: input.maDatVe } });
+    if (!datVe) {
+      throw new NotFoundException('Không tìm thấy đơn đặt vé');
+    }
+    const isOwner = Boolean(user.maKhachHang && datVe.maKhachHang === user.maKhachHang);
+    if (!isOwner && user.vaiTro !== 'ADMIN') {
+      throw new ForbiddenException('Bạn không có quyền xác nhận đơn đặt vé này');
+    }
+
+    const payload: Record<string, unknown> = {
+      maDatVe: datVe.maDatVe,
+      maGiaoDich: input.maGiaoDich || `SBX-${randomUUID()}`,
+      soTien: Number(datVe.tongTien),
+      trangThai: input.trangThai === 'THAT_BAI' ? 'THAT_BAI' : 'THANH_CONG',
+    };
+    const signature = this.adapter.signPayload(payload);
+    return this.handleWebhook('SANDBOX', payload, signature);
   }
 
   private async refundReservedPointsIfNeeded(

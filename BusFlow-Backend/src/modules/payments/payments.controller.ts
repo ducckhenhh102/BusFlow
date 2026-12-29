@@ -21,6 +21,15 @@ export class PaymentsController {
     return this.payments.createCheckout(dto);
   }
 
+  @Post('sandbox/confirm')
+  @UseGuards(JwtAuthGuard)
+  confirmSandbox(
+    @Body() body: { maDatVe: string; maGiaoDich: string; trangThai?: 'THANH_CONG' | 'THAT_BAI' },
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.payments.confirmSandboxCheckout(body, user);
+  }
+
   @Post('webhook/:provider')
   @HttpCode(200)
   handleWebhook(
