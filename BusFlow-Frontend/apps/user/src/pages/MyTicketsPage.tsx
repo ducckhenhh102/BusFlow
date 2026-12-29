@@ -77,10 +77,16 @@ export function MyTicketsPage() {
   }, [tickets, activeTab]);
 
   const downloadPdf = async (maVe: string) => {
-    const res = await apiClient.get(`/api/v1/tickets/${maVe}/pdf`);
-    if (res.data?.url) {
-      window.open(res.data.url, '_blank', 'noopener');
-    }
+    const res = await apiClient.get(`/api/v1/tickets/${maVe}/pdf/file`, { responseType: 'blob' });
+    const blob = new Blob([res.data], { type: 'application/pdf' });
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = blobUrl;
+    a.download = `ve-busflow-${maVe.slice(0, 8)}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
   };
 
   const tabs: Array<{ id: TicketFilterTab; label: string; count: number; activeStyle: string }> = [

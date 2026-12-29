@@ -71,4 +71,23 @@ export class TicketsService {
     const url = await this.pdfService.getPresignedPdfUrl(ve.maVe);
     return { maVe: ve.maVe, url };
   }
+
+  async getTicketPdfBuffer(maVe: string, userId: string, role: VaiTro): Promise<Buffer> {
+    const ve = await this.getTicketById(maVe, userId, role);
+    const existing = await this.pdfService.getPdfBuffer(ve.maVe);
+    if (existing) {
+      return existing;
+    }
+    const tuyen = ve.chiTiet.datVe.chuyen.tuyen;
+    const params = {
+      maVe: ve.maVe,
+      maQr: ve.maQr,
+      routeLabel: tuyen ? `${tuyen.maTuyenCode} (${tuyen.benDi} - ${tuyen.benDen})` : 'BusFlow',
+      seatNumber: ve.chiTiet.ghe?.soGhe || 'N/A',
+      departureIso: ve.chiTiet.datVe.chuyen.gioKhoiHanh.toISOString(),
+      amountVnd: Number(ve.chiTiet.giaVe || 0),
+    };
+    await this.pdfService.generateAndUpload(params).catch(() => undefined);
+    return this.pdfService.buildPdfBuffer(params);
+  }
 }

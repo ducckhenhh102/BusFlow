@@ -7,19 +7,19 @@ import { MinioService } from '../../config/minio';
 export class TicketPdfService {
   constructor(private readonly minio: MinioService) {}
 
-  async generateAndUpload(params: {
+  async buildPdfBuffer(params: {
     maVe: string;
     maQr: string;
     routeLabel: string;
     seatNumber: string;
     departureIso: string;
     amountVnd: number;
-  }): Promise<string> {
+  }): Promise<Buffer> {
     const qrDataUrl = await QRCode.toDataURL(params.maQr, { width: 180, margin: 1 });
     const qrBase64 = qrDataUrl.replace(/^data:image\/png;base64,/, '');
     const qrBuffer = Buffer.from(qrBase64, 'base64');
 
-    const pdfBuffer = await new Promise<Buffer>((resolve, reject) => {
+    return new Promise<Buffer>((resolve, reject) => {
       const doc = new PDFDocument({ size: 'A5', margin: 32 });
       const chunks: Buffer[] = [];
       doc.on('data', (chunk: Buffer) => chunks.push(chunk));
@@ -39,12 +39,36 @@ export class TicketPdfService {
       doc.fontSize(8).text(params.maQr, { align: 'center' });
       doc.end();
     });
+  }
 
+  async generateAndUpload(params: {
+    maVe: string;
+    maQr: string;
+    routeLabel: string;
+    seatNumber: string;
+    departureIso: string;
+    amountVnd: number;
+  }): Promise<string> {
+    const pdfBuffer = await this.buildPdfBuffer(params);
     const objectKey = `tickets/${params.maVe}.pdf`;
     await this.minio
       .getClient()
       .putObject('busflow', objectKey, pdfBuffer, pdfBuffer.length, { 'Content-Type': 'application/pdf' });
     return objectKey;
+  }
+
+  async getPdfBuffer(maVe: string): Promise<Buffer | null> {
+    const objectKey = `tickets/${maVe}.pdf`;
+    try {
+      const stream = await this.minio.getClient().getObject('busflow', objectKey);
+      const chunks: Buffer[] = [];
+      for await (const chunk of stream) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      }
+      return Buffer.concat(chunks);
+    } catch {
+      return null;
+    }
   }
 
   async getPresignedPdfUrl(maVe: string): Promise<string> {
