@@ -314,13 +314,18 @@ export function MyTicketsPage() {
                             <Button variant="secondary" onClick={() => downloadPdf(t.maVe)} className="text-xs py-2">
                               Tải vé PDF
                             </Button>
-                            {canReview && (
+                            {canReview && !t.danhGia && (
                               <Link
                                 to={`/reviews?maVe=${encodeURIComponent(t.maVe)}`}
                                 className="inline-flex items-center justify-center px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold transition-colors"
                               >
                                 Đánh giá chuyến đi
                               </Link>
+                            )}
+                            {t.danhGia && (
+                              <span className="inline-flex items-center justify-center px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold">
+                                Đã đánh giá ★ {t.danhGia.soSao}
+                              </span>
                             )}
                           </>
                         )}

@@ -20,6 +20,7 @@ export class TicketsService {
         },
       },
       include: {
+        danhGia: true,
         chiTiet: {
           include: {
             ghe: true,
@@ -41,6 +42,7 @@ export class TicketsService {
     const ve = await this.prisma.veXe.findUnique({
       where: { maVe },
       include: {
+        danhGia: true,
         chiTiet: {
           include: {
             ghe: true,
