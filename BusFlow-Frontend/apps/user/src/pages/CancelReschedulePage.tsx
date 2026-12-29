@@ -25,7 +25,7 @@ export function CancelReschedulePage() {
 
   const [resultMsg, setResultMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
-  const [topUpBookingId, setTopUpBookingId] = useState('');
+  const [topUpUrl, setTopUpUrl] = useState('');
 
   const { data: myTickets = [] } = useQuery<any[]>({
     queryKey: ['my-tickets', user?.maNguoiDung],
@@ -78,15 +78,19 @@ export function CancelReschedulePage() {
     mutationFn: async () => (await apiClient.post('/api/v1/after-sales/cancel', { maVe, lyDo: lyDo || undefined })).data,
     onSuccess: (res) => {
       setErrorMsg('');
-      setTopUpBookingId('');
+      setTopUpUrl('');
       qc.invalidateQueries({ queryKey: ['my-tickets'] });
+      if (res.requiresCskhApproval) {
+        setResultMsg('Yêu cầu hủy ngoài khung thời gian chính sách (< 4 giờ trước giờ chạy) đã được gửi tới CSKH xét duyệt.');
+        return;
+      }
       const refundText = res.hoanTien
         ? ` | Hoàn tiền: ${Number(res.hoanTien.soTien || 0).toLocaleString('vi-VN')} đ (${res.hoanTien.trangThai})`
         : '';
       const feeText = res.yeuCau?.phiXuLy
         ? ` | Phí hủy: ${Number(res.yeuCau.phiXuLy).toLocaleString('vi-VN')} đ`
         : '';
-      setResultMsg(`Hủy vé thành công! Trạng thái: ${res.yeuCau?.trangThai || 'DA_DUYET'}${feeText}${refundText}`);
+      setResultMsg(`Hủy vé thành công! Trạng thái: ${res.yeuCau?.trangThai || 'HOAN_TAT'}${feeText}${refundText}`);
     },
     onError: (err: any) => {
       setResultMsg('');
@@ -109,16 +113,17 @@ export function CancelReschedulePage() {
     onSuccess: (res) => {
       setErrorMsg('');
       qc.invalidateQueries({ queryKey: ['my-tickets'] });
-      const topUpId = res?.topUpBooking?.maDatVe || res?.datVeBu?.maDatVe || '';
-      if (topUpId) {
-        setTopUpBookingId(topUpId);
+      const checkoutUrl = res?.topUpCheckoutUrl || (res?.topUpDatVeId ? `/checkout/${res.topUpDatVeId}` : '');
+      if (checkoutUrl) {
+        setTopUpUrl(checkoutUrl);
+        const diffAmt = Number(res?.yeuCau?.chenhLechGia || 0);
         setResultMsg(
-          `Chuyến mới có giá cao hơn. Vui lòng thanh toán phần chênh lệch (${Number(res?.topUpBooking?.tongTien || res?.chenhLech || 0).toLocaleString('vi-VN')} đ) để hoàn tất đổi vé.`,
+          `Chuyến mới có giá cao hơn. Vé cũ vẫn giữ hiệu lực cho tới khi bạn thanh toán phần chênh lệch ${diffAmt.toLocaleString('vi-VN')} đ trong vòng 10 phút.`,
         );
       } else {
-        setTopUpBookingId('');
+        setTopUpUrl('');
         const refundNote = res?.hoanTien
-          ? ` | Hoàn chênh lệch: ${Number(res.hoanTien.soTien || 0).toLocaleString('vi-VN')} đ`
+          ? ` | Hoàn tiền chênh lệch: ${Number(res.hoanTien.soTien || 0).toLocaleString('vi-VN')} đ (${res.hoanTien.trangThai})`
           : '';
         setResultMsg(`Đổi vé thành công! Vé điện tử QR mới đã được cập nhật trong mục Vé của tôi.${refundNote}`);
       }
@@ -126,7 +131,7 @@ export function CancelReschedulePage() {
     },
     onError: (err: any) => {
       setResultMsg('');
-      setTopUpBookingId('');
+      setTopUpUrl('');
       setErrorMsg(err?.response?.data?.message || 'Không thể đổi vé. Vui lòng kiểm tra điều kiện đổi vé.');
     },
   });
@@ -410,8 +415,8 @@ export function CancelReschedulePage() {
           <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-900 space-y-3">
             <div>{resultMsg}</div>
             <div className="flex flex-wrap gap-2">
-              {topUpBookingId && (
-                <Button variant="primary" onClick={() => navigate(`/checkout/${topUpBookingId}`)}>
+              {topUpUrl && (
+                <Button variant="primary" onClick={() => navigate(topUpUrl)}>
                   Thanh toán phần chênh lệch ngay
                 </Button>
               )}
